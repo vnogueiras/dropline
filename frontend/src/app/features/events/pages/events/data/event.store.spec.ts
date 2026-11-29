@@ -4,7 +4,6 @@ import {
   provideHttpClientTesting,
   type TestRequest,
 } from '@angular/common/http/testing';
-import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { EventSummary, Page } from '@core/api/models';
 import { DEFAULT_FILTER, EventStore, toQueryParams } from './event.store';
@@ -44,10 +43,14 @@ describe('EventStore', () => {
 
   afterEach(() => http.verify());
 
-  /** Lets the resources react: send pending requests / apply flushed responses. */
+  /**
+   * Lets the resources react: send pending requests / apply flushed responses.
+   * Not `whenStable()`: an open HTTP request keeps the app "unstable", so it would wait forever.
+   */
   async function settle(): Promise<void> {
     TestBed.tick();
-    await TestBed.inject(ApplicationRef).whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
   }
 
   /** The (single) pending events request; fails if there are zero or several. */
@@ -119,6 +122,8 @@ describe('EventStore', () => {
   it('keeps showing the previous page while the next one loads', async () => {
     (await start()).flush(pageOf([concert], 0, 30));
     await settle();
+    // signals are lazy: the "previous" page is the one that was last read (in the app, by the template)
+    expect(store.events()).toEqual([concert]);
 
     store.setPage(1);
     await settle();

@@ -16,7 +16,8 @@ describe('Events', () => {
 
     fixture = TestBed.createComponent(Events);
     component = fixture.componentInstance;
-    await fixture.whenStable();
+    // not whenStable(): the page's httpResource keeps a request open, so the app never becomes stable
+    fixture.detectChanges();
   });
 
   it('should create', () => {
