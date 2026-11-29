@@ -15,6 +15,10 @@ import org.mapstruct.Mapping;
 @Mapper(componentModel = "spring")
 public interface EventMapper {
 
+    // the summary projection has no sale date or prices; the list query (EventRepositoryCustomImpl) fills them
+    @Mapping(target = "saleStartsAt", ignore = true)
+    @Mapping(target = "minPriceCents", ignore = true)
+    @Mapping(target = "currency", ignore = true)
     EventSummaryDto toDto(EventSummaryView view);
 
     @Mapping(target = "venue", source = "event.venue")

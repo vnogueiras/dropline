@@ -1,0 +1,44 @@
+<a
+  [routerLink]="['/events', event().id]"
+  class="group block overflow-hidden rounded-xl bg-surface text-on-surface shadow transition hover:-translate-y-1 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+>
+  <div class="relative aspect-video bg-gray-200">
+    @if (event().imageUrl; as imageUrl) {
+      <!-- @defer: the image is only created when the card scrolls into view (below-the-fold cards) -->
+      @defer (on viewport) {
+        <!-- alt="": the title is right below as text, so a screen reader would otherwise read it twice -->
+        <img
+          [ngSrc]="imageUrl"
+          fill
+          sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+          class="object-cover transition duration-300 group-hover:scale-105"
+          alt=""
+        />
+      } @placeholder {
+        <div class="size-full"></div>
+      }
+    }
+  </div>
+
+  <div class="space-y-1 p-4">
+    <h2 class="line-clamp-2 text-lg font-semibold">{{ event().title }}</h2>
+    <p class="text-sm opacity-80">{{ event().venueName }} · {{ event().city }}</p>
+    <p class="text-sm opacity-80">
+      <time [attr.datetime]="event().startsAt">{{
+        event().startsAt | date: 'EEE d MMM, HH:mm'
+      }}</time>
+    </p>
+    @if (fromPrice(); as price) {
+      <p class="font-medium">{{ price }}</p>
+    }
+    @if (badge(); as status) {
+      <!-- a plain span, not mat-chip: a static label, and Tailwind colours apply directly -->
+      <span
+        class="inline-block rounded-full px-2 py-0.5 text-xs font-medium"
+        [class]="status.classes"
+      >
+        {{ status.label }}
+      </span>
+    }
+  </div>
+</a>

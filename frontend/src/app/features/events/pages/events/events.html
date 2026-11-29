@@ -1,62 +1,69 @@
-<!-- Minimal list to exercise the store; the real event grid comes with its own card. -->
-<section class="mx-auto max-w-5xl space-y-4 p-4">
-  <div class="flex flex-wrap items-center gap-3">
-    <label class="flex items-center gap-2">
-      City
-      <select
-        class="rounded border px-2 py-1"
-        [value]="store.filter().city ?? ''"
-        (change)="onCityChange($event)"
-      >
-        <option value="">All cities</option>
-        @for (city of store.cities(); track city) {
-          <option [value]="city">{{ city }}</option>
-        }
-      </select>
-    </label>
+<section class="mx-auto max-w-6xl space-y-6">
+  <h1 class="text-2xl font-semibold">Upcoming events</h1>
 
-    <span class="text-sm opacity-70">
-      {{ store.total() }} events
-      @if (store.loading()) {
-        · loading…
-      }
-    </span>
+  <app-event-filters
+    [cities]="store.cities()"
+    [filter]="selection()"
+    (filterChange)="onFilterChange($event)"
+  />
+
+  <!-- fixed height so the page doesn't jump when the bar appears -->
+  <div class="h-1">
+    @if (store.loading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading events" />
+    }
   </div>
 
   @if (store.error()) {
-    <p role="alert" class="text-red-600">Couldn't load events.</p>
+    <p role="alert" class="rounded-lg bg-red-50 p-4 text-red-800">
+      Couldn't load events. Please try again in a moment.
+    </p>
   }
 
-  <ul [class.opacity-50]="store.loading()">
-    @for (event of store.events(); track event.id) {
-      <li>
-        <a [routerLink]="['/events', event.id]">{{ event.title }}</a>
-        <span class="text-sm opacity-70"> · {{ event.city }}</span>
-      </li>
-    } @empty {
-      @if (!store.loading() && !store.error()) {
-        <li>No events found.</li>
+  @if (showSkeleton()) {
+    <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+      @for (placeholder of placeholders; track placeholder) {
+        <div class="animate-pulse overflow-hidden rounded-xl bg-surface shadow" aria-hidden="true">
+          <div class="aspect-video bg-gray-200"></div>
+          <div class="space-y-2 p-4">
+            <div class="h-5 w-3/4 rounded bg-gray-200"></div>
+            <div class="h-4 w-1/2 rounded bg-gray-200"></div>
+            <div class="h-4 w-1/3 rounded bg-gray-200"></div>
+          </div>
+        </div>
       }
-    }
-  </ul>
+    </div>
+  } @else {
+    <div
+      class="grid grid-cols-1 gap-6 transition-opacity sm:grid-cols-2 lg:grid-cols-3"
+      [class.opacity-60]="store.loading()"
+      [attr.aria-busy]="store.loading()"
+    >
+      @for (event of store.events(); track event.id) {
+        <app-event-card [event]="event" />
+      } @empty {
+        @if (!store.loading() && !store.error()) {
+          <div class="col-span-full rounded-xl border border-dashed p-10 text-center">
+            <p class="text-lg font-medium">No events match your filters.</p>
+            <p class="mt-1 text-sm opacity-80">Try another city or date range.</p>
+            <button mat-flat-button type="button" class="mt-4" (click)="store.reset()">
+              Clear filters
+            </button>
+          </div>
+        }
+      }
+    </div>
+  }
 
-  @if (store.totalPages() > 1) {
-    <nav class="flex items-center gap-3" aria-label="Pages">
-      <button
-        type="button"
-        [disabled]="store.filter().page === 0"
-        (click)="store.setPage((store.filter().page ?? 0) - 1)"
-      >
-        Previous
-      </button>
-      <span>Page {{ (store.filter().page ?? 0) + 1 }} of {{ store.totalPages() }}</span>
-      <button
-        type="button"
-        [disabled]="(store.filter().page ?? 0) + 1 >= store.totalPages()"
-        (click)="store.setPage((store.filter().page ?? 0) + 1)"
-      >
-        Next
-      </button>
-    </nav>
+  @if (store.total() > pageSize()) {
+    <mat-paginator
+      [length]="store.total()"
+      [pageIndex]="store.filter().page ?? 0"
+      [pageSize]="pageSize()"
+      [hidePageSize]="true"
+      [showFirstLastButtons]="true"
+      (page)="onPage($event)"
+      aria-label="Event pages"
+    />
   }
 </section>

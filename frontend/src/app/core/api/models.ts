@@ -34,7 +34,10 @@ export const EVENT_STATUSES = [
   'FINISHED',
 ] as const satisfies readonly EventStatus[];
 
-export type EventSummary = Nullable<Schema<'EventSummaryDto'>, 'imageUrl'>;
+export type EventSummary = Nullable<
+  Schema<'EventSummaryDto'>,
+  'imageUrl' | 'saleStartsAt' | 'minPriceCents' | 'currency'
+>;
 
 export type Venue = Schema<'VenueDto'>;
 

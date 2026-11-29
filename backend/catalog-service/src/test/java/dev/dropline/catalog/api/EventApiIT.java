@@ -3,6 +3,8 @@ package dev.dropline.catalog.api;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.dropline.catalog.support.AbstractIntegrationTest;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,20 @@ class EventApiIT extends AbstractIntegrationTest {
         assertThat(events.size()).isEqualTo(VISIBLE_EVENTS);
         assertThat(events.valueStream().map(event -> event.path("status").asString()))
                 .containsOnly("ON_SALE", "PUBLISHED");
+    }
+
+    @Test
+    void shouldIncludeTheCheapestPriceAndSaleDate() throws Exception {
+        var events = json(httpGet("/api/events")).path("content");
+
+        // every seeded event has VIP 120.00, Premium 85.00 and Standard 50.00 EUR; sales open 30 days before
+        assertThat(events.valueStream().map(event -> event.path("minPriceCents").asInt()))
+                .containsOnly(5000);
+        assertThat(events.valueStream().map(event -> event.path("currency").asString()))
+                .containsOnly("EUR");
+        events.forEach(event -> assertThat(
+                        Instant.parse(event.path("saleStartsAt").asString()))
+                .isEqualTo(Instant.parse(event.path("startsAt").asString()).minus(Duration.ofDays(30))));
     }
 
     @Test

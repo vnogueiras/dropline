@@ -12,6 +12,13 @@ export const DEFAULT_PAGE_SIZE = 12;
  */
 export const DEFAULT_FILTER: EventsFilter = { page: 0, size: DEFAULT_PAGE_SIZE };
 
+/** What the filter bar edits: city and date range (dates as `yyyy-MM-dd`). */
+export interface FilterSelection {
+  city?: string;
+  from?: string;
+  to?: string;
+}
+
 /** The filter values that live in the URL (`/events?city=Barcelona&page=2`). All strings, as in a URL. */
 export interface EventsQueryParams {
   city?: string;
@@ -82,6 +89,17 @@ export class EventStore {
       ...filter,
       from: blankToUndefined(from),
       to: blankToUndefined(to),
+      page: 0,
+    }));
+  }
+
+  /** City and dates at once (the filter bar), back to page 0: one update, one request. */
+  setFilters(selection: FilterSelection): void {
+    this._filter.update((filter) => ({
+      ...filter,
+      city: blankToUndefined(selection.city),
+      from: blankToUndefined(selection.from),
+      to: blankToUndefined(selection.to),
       page: 0,
     }));
   }
