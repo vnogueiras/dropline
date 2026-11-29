@@ -71,7 +71,9 @@ class EventCachingIT {
 
     @BeforeEach
     void setUp() {
-        cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).clear());
+        // invalidate(), not clear(): clear() may run deferred in Spring Data Redis, and could then delete
+        // the entries this test is about to create (see the beforeInvocation note on EventService#evictEvent)
+        cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).invalidate());
         eventId = eventRepository
                 .findAll(PageRequest.of(0, 1))
                 .getContent()
