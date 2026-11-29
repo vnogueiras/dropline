@@ -18,6 +18,7 @@ import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -41,8 +42,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private final ProblemMapper problemMapper;
 
     @ExceptionHandler(DroplineException.class)
-    public ResponseEntity<ProblemDetail> handleDropline(DroplineException exception) {
-        ProblemDetail problem = problemMapper.toProblem(exception);
+    public ResponseEntity<ProblemDetail> handleDropline(DroplineException exception, WebRequest request) {
+        ProblemDetail problem = withInstance(problemMapper.toProblem(exception), request);
         return ResponseEntity.status(problem.getStatus()).body(problem);
     }
 
@@ -64,7 +65,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again later.");
         problem.setTitle("Internal Server Error");
         problem.setType(URI.create(ProblemMapper.TYPE_BASE + "internal-error"));
-        return ResponseEntity.internalServerError().body(problem);
+        return ResponseEntity.internalServerError().body(withInstance(problem, request));
     }
 
     // ---------- validation: three sources, one response shape ----------
@@ -81,7 +82,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         .map(error -> new ValidationError(
                                 result.getMethodParameter().getParameterName(), error.getDefaultMessage())));
 
-        return ResponseEntity.badRequest().headers(headers).body(validationProblem(errors));
+        return ResponseEntity.badRequest().headers(headers).body(withInstance(validationProblem(errors), request));
     }
 
     /** {@code @Valid @RequestBody} (used from Phase 2 on). */
@@ -91,16 +92,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         Stream<ValidationError> errors = exception.getBindingResult().getAllErrors().stream()
                 .map(error -> new ValidationError(fieldOf(error), error.getDefaultMessage()));
 
-        return ResponseEntity.badRequest().headers(headers).body(validationProblem(errors));
+        return ResponseEntity.badRequest().headers(headers).body(withInstance(validationProblem(errors), request));
     }
 
     /** Bean Validation outside Spring MVC, e.g. a {@code @Validated} service method. */
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ProblemDetail> handleConstraintViolation(ConstraintViolationException exception) {
+    public ResponseEntity<ProblemDetail> handleConstraintViolation(
+            ConstraintViolationException exception, WebRequest request) {
         Stream<ValidationError> errors = exception.getConstraintViolations().stream()
                 .map(violation -> new ValidationError(fieldOf(violation), violation.getMessage()));
 
-        return ResponseEntity.badRequest().body(validationProblem(errors));
+        return ResponseEntity.badRequest().body(withInstance(validationProblem(errors), request));
     }
 
     private static ProblemDetail validationProblem(Stream<ValidationError> errors) {
@@ -111,6 +113,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle("Validation Failed");
         problem.setType(URI.create(ProblemMapper.TYPE_BASE + "validation-failed"));
         problem.setProperty("errors", sorted);
+        return problem;
+    }
+
+    /**
+     * Sets {@code instance} (the request path, RFC 9457) on problems we build ourselves. Spring fills it in for
+     * the inherited handlers (405, type mismatch...), but not for a ProblemDetail returned by our own
+     * {@code @ExceptionHandler}s, so without this our 404s had no {@code instance} and the 405s did.
+     */
+    private static ProblemDetail withInstance(ProblemDetail problem, WebRequest request) {
+        // pattern matching for instanceof (Java 16)
+        if (problem.getInstance() == null && request instanceof ServletWebRequest servletRequest) {
+            problem.setInstance(URI.create(servletRequest.getRequest().getRequestURI()));
+        }
         return problem;
     }
 

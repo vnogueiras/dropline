@@ -6,6 +6,7 @@ import dev.dropline.catalog.api.controller.EventController;
 import dev.dropline.catalog.api.dto.EventDetailDto;
 import dev.dropline.catalog.api.dto.EventPageDto;
 import dev.dropline.catalog.persistence.repository.EventRepository;
+import dev.dropline.catalog.support.AbstractIntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.List;
@@ -17,14 +18,8 @@ import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * P1-08 acceptance criteria against real Postgres and Redis: the second call is served from Redis (no SQL),
@@ -32,17 +27,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  *
  * <p>SQL is counted with Hibernate statistics instead of spying on the repository.
  */
-@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
-@Testcontainers
-class EventCachingIT {
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17");
-
-    @Container
-    @ServiceConnection(name = "redis")
-    static GenericContainer<?> redis = new GenericContainer<>("redis:7").withExposedPorts(6379);
+class EventCachingIT extends AbstractIntegrationTest {
 
     @Autowired
     private EventService eventService;
@@ -200,10 +185,23 @@ class EventCachingIT {
 
     @Test
     void shouldTimeTheDetailEndpoint() {
+        // @Timed creates one timer per tag combination: successful calls are tagged exception="none", a 404
+        // (NotFoundException, e.g. from EventApiIT in the same context) gets its own timer. Count only
+        // successful calls, and compare before/after because other tests share the registry.
+        long before = successfulDetailCalls();
+
         // called through the Spring proxy, so TimedAspect records it (hits and misses alike)
         eventController.getEvent(eventId);
         eventController.getEvent(eventId);
 
-        assertThat(meterRegistry.get("catalog.events.detail").timer().count()).isGreaterThanOrEqualTo(2);
+        assertThat(successfulDetailCalls() - before).isEqualTo(2);
+    }
+
+    private long successfulDetailCalls() {
+        var timer = meterRegistry
+                .find("catalog.events.detail")
+                .tag("exception", "none")
+                .timer();
+        return timer == null ? 0 : timer.count();
     }
 }
