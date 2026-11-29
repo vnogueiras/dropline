@@ -154,6 +154,8 @@ docker compose --env-file .env -f infra/docker-compose.yml --profile infra up -d
 | Kafka UI | http://localhost:8090 |
 | PostgreSQL | `localhost:5432` (one database per service) |
 | Redis | `localhost:6379` |
+| Prometheus | http://localhost:9090 (scrapes `localhost:8081/actuator/prometheus`) |
+| Grafana | http://localhost:3000 (catalog dashboard on the home page, no login needed) |
 
 The services and the Angular app arrive in Phase 1; this section will grow into a one-command start.
 

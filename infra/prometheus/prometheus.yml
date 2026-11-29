@@ -1,0 +1,11 @@
+# Scrapes the services running on the host (started from the IDE or `mvn spring-boot:run`), P1-09.
+global:
+  scrape_interval: 5s # short, so the dashboard reacts quickly while you test locally
+
+scrape_configs:
+  - job_name: catalog-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['host.docker.internal:8081']
+        labels:
+          application: catalog-service

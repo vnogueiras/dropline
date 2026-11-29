@@ -37,7 +37,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # only these: /actuator/env, /heapdump etc. stay off (P1-09)
+        include: health,info,prometheus,metrics
   endpoint:
     health:
       show-details: always

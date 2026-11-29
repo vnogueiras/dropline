@@ -1,0 +1,11 @@
+# Loaded by Grafana on startup: no manual "Add data source" clicking (P1-09)
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus # referenced by the dashboards in infra/grafana/dashboards
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

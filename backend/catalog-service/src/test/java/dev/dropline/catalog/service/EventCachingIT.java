@@ -2,9 +2,11 @@ package dev.dropline.catalog.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.dropline.catalog.api.controller.EventController;
 import dev.dropline.catalog.api.dto.EventDetailDto;
 import dev.dropline.catalog.api.dto.EventPageDto;
 import dev.dropline.catalog.persistence.repository.EventRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.List;
 import java.util.UUID;
@@ -56,6 +58,12 @@ class EventCachingIT {
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
+
+    @Autowired
+    private EventController eventController;
 
     private Statistics statistics;
 
@@ -150,5 +158,40 @@ class EventCachingIT {
         eventService.evictEvent(eventId);
 
         assertThat(redisTemplate.keys("catalog::events:*")).isEmpty();
+    }
+
+    // ---------- metrics (P1-09) ----------
+
+    /** Current value of cache_gets_total for one cache and result ("hit" or "miss"). */
+    private double cacheGets(String cache, String result) {
+        return meterRegistry
+                .get("cache.gets")
+                .tag("cache", cache)
+                .tag("result", result)
+                .functionCounter()
+                .count();
+    }
+
+    @Test
+    void shouldCountCacheHitsAndMisses() {
+        // counters are cumulative for the whole test run, so compare before/after
+        double hitsBefore = cacheGets("events:detail", "hit");
+        double missesBefore = cacheGets("events:detail", "miss");
+
+        eventService.findDetailedEvent(eventId); // miss: loaded from the database
+        eventService.findDetailedEvent(eventId); // hit
+        eventService.findDetailedEvent(eventId); // hit
+
+        assertThat(cacheGets("events:detail", "miss") - missesBefore).isEqualTo(1);
+        assertThat(cacheGets("events:detail", "hit") - hitsBefore).isEqualTo(2);
+    }
+
+    @Test
+    void shouldTimeTheDetailEndpoint() {
+        // called through the Spring proxy, so TimedAspect records it (hits and misses alike)
+        eventController.getEvent(eventId);
+        eventController.getEvent(eventId);
+
+        assertThat(meterRegistry.get("catalog.events.detail").timer().count()).isGreaterThanOrEqualTo(2);
     }
 }

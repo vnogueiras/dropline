@@ -79,6 +79,9 @@ public class CacheConfig implements CachingConfigurer {
                 .withInitialCacheConfigurations(perCache)
                 // a cache name without a spec above is a bug (it would get JDK serialization and no TTL)
                 .disableCreateOnMissingCache()
+                // hit/miss counters for Micrometer (cache_gets_total{result="hit|miss"}, P1-09). The property
+                // spring.cache.redis.enable-statistics only applies to Boot's own cache manager, not this one.
+                .enableStatistics()
                 .build();
     }
 
