@@ -2,11 +2,14 @@ package dev.dropline.catalog.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.dropline.catalog.api.controller.EventController;
 import dev.dropline.catalog.api.dto.EventDetailDto;
 import dev.dropline.catalog.api.dto.EventPageDto;
 import dev.dropline.catalog.persistence.repository.EventRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.hibernate.SessionFactory;
@@ -16,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
@@ -52,10 +54,13 @@ class EventCachingIT {
     private StringRedisTemplate redisTemplate;
 
     @Autowired
-    private CacheManager cacheManager;
+    private EntityManagerFactory entityManagerFactory;
 
     @Autowired
-    private EntityManagerFactory entityManagerFactory;
+    private MeterRegistry meterRegistry;
+
+    @Autowired
+    private EventController eventController;
 
     private Statistics statistics;
 
@@ -63,7 +68,16 @@ class EventCachingIT {
 
     @BeforeEach
     void setUp() {
-        cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).clear());
+        // Start every test with an empty cache by deleting the keys directly, with a plain blocking DEL.
+        // Not cache.clear()/invalidate(): Spring Data Redis may run those deferred, and a late clear would then
+        // delete the entries the test is about to create, so the "second call" randomly became a miss.
+        Set<String> keys = redisTemplate.keys("catalog::*");
+        if (!keys.isEmpty()) {
+            redisTemplate.delete(keys);
+        }
+        assertThat(redisTemplate.keys("catalog::*"))
+                .as("cache is empty before the test")
+                .isEmpty();
         eventId = eventRepository
                 .findAll(PageRequest.of(0, 1))
                 .getContent()
@@ -150,5 +164,40 @@ class EventCachingIT {
         eventService.evictEvent(eventId);
 
         assertThat(redisTemplate.keys("catalog::events:*")).isEmpty();
+    }
+
+    // ---------- metrics (P1-09) ----------
+
+    /** Current value of cache_gets_total for one cache and result ("hit" or "miss"). */
+    private double cacheGets(String cache, String result) {
+        return meterRegistry
+                .get("cache.gets")
+                .tag("cache", cache)
+                .tag("result", result)
+                .functionCounter()
+                .count();
+    }
+
+    @Test
+    void shouldCountCacheHitsAndMisses() {
+        // counters are cumulative for the whole test run, so compare before/after
+        double hitsBefore = cacheGets("events:detail", "hit");
+        double missesBefore = cacheGets("events:detail", "miss");
+
+        eventService.findDetailedEvent(eventId); // miss: loaded from the database
+        eventService.findDetailedEvent(eventId); // hit
+        eventService.findDetailedEvent(eventId); // hit
+
+        assertThat(cacheGets("events:detail", "miss") - missesBefore).isEqualTo(1);
+        assertThat(cacheGets("events:detail", "hit") - hitsBefore).isEqualTo(2);
+    }
+
+    @Test
+    void shouldTimeTheDetailEndpoint() {
+        // called through the Spring proxy, so TimedAspect records it (hits and misses alike)
+        eventController.getEvent(eventId);
+        eventController.getEvent(eventId);
+
+        assertThat(meterRegistry.get("catalog.events.detail").timer().count()).isGreaterThanOrEqualTo(2);
     }
 }

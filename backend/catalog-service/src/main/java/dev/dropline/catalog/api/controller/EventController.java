@@ -8,6 +8,7 @@ import dev.dropline.catalog.api.exception.NotFoundException;
 import dev.dropline.catalog.domain.entity.EventStatus;
 import dev.dropline.catalog.service.EventFilter;
 import dev.dropline.catalog.service.EventService;
+import io.micrometer.core.annotation.Timed;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Duration;
@@ -30,6 +31,9 @@ public class EventController {
 
     final EventService eventService;
 
+    // on the controller, not the service: a cache hit never enters the @Cacheable service method, so timing
+    // there would only measure misses. histogram = true publishes buckets, so Prometheus can compute the p95.
+    @Timed(value = "catalog.events.list", histogram = true)
     @GetMapping()
     public PagedModel<EventSummaryDto> getEvents(
             @RequestParam(required = false) String city,
@@ -53,6 +57,7 @@ public class EventController {
         return new PagedModel<>(eventService.findEvents(filter).toPage());
     }
 
+    @Timed(value = "catalog.events.detail", histogram = true)
     @GetMapping("/{id}")
     public ResponseEntity<EventDetailDto> getEvent(@PathVariable UUID id) {
         EventDetailDto event = eventService.findDetailedEvent(id).orElseThrow(() -> new NotFoundException("Event", id));
