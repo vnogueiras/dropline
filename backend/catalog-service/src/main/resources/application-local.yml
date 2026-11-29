@@ -24,6 +24,6 @@ spring:
       host: localhost
       port: 6379
       password: ${REDIS_PASSWORD:local_redis_password}
-
-  cache:
-    type: redis
+      # fail fast when Redis is down, so the cache fallback (CacheConfig) costs milliseconds, not a minute
+      timeout: 500ms
+      connect-timeout: 500ms
