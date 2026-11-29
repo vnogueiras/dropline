@@ -9,6 +9,7 @@ import dev.dropline.catalog.persistence.repository.EventRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.hibernate.SessionFactory;
@@ -18,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.testcontainers.containers.GenericContainer;
@@ -54,9 +54,6 @@ class EventCachingIT {
     private StringRedisTemplate redisTemplate;
 
     @Autowired
-    private CacheManager cacheManager;
-
-    @Autowired
     private EntityManagerFactory entityManagerFactory;
 
     @Autowired
@@ -71,9 +68,16 @@ class EventCachingIT {
 
     @BeforeEach
     void setUp() {
-        // invalidate(), not clear(): clear() may run deferred in Spring Data Redis, and could then delete
-        // the entries this test is about to create (see the beforeInvocation note on EventService#evictEvent)
-        cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).invalidate());
+        // Start every test with an empty cache by deleting the keys directly, with a plain blocking DEL.
+        // Not cache.clear()/invalidate(): Spring Data Redis may run those deferred, and a late clear would then
+        // delete the entries the test is about to create, so the "second call" randomly became a miss.
+        Set<String> keys = redisTemplate.keys("catalog::*");
+        if (!keys.isEmpty()) {
+            redisTemplate.delete(keys);
+        }
+        assertThat(redisTemplate.keys("catalog::*"))
+                .as("cache is empty before the test")
+                .isEmpty();
         eventId = eventRepository
                 .findAll(PageRequest.of(0, 1))
                 .getContent()

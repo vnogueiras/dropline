@@ -70,9 +70,18 @@ public class CacheConfig implements CachingConfigurer {
                                 .serializeValuesWith(SerializationPair.fromSerializer(new JacksonJsonRedisSerializer<>(
                                         jsonMapper, entry.getValue().type())))));
 
-        // SCAN instead of KEYS for @CacheEvict(allEntries = true): KEYS blocks Redis while it walks every key
-        RedisCacheWriter writer =
-                RedisCacheWriter.nonLockingRedisCacheWriter(connectionFactory, BatchStrategies.scan(100));
+        RedisCacheWriter writer = RedisCacheWriter.create(
+                connectionFactory,
+                writerConfig -> writerConfig
+                        // With Lettuce (a reactive-capable driver), Spring Data Redis writes cache entries
+                        // asynchronously
+                        // by default: put() returns before the value is in Redis, so a request right after a miss can
+                        // miss again. Immediate writes make a put visible before the method returns. The only cost is
+                        // blocking, which a Spring MVC request thread does anyway.
+                        .immediateWrites()
+                        // SCAN instead of KEYS for @CacheEvict(allEntries = true): KEYS blocks Redis while it walks
+                        // every key
+                        .batchStrategy(BatchStrategies.scan(100)));
 
         return RedisCacheManager.builder(writer)
                 .cacheDefaults(defaults)
