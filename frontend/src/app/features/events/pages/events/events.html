@@ -1,1 +1,62 @@
-<p>events works!</p>
+<!-- Minimal list to exercise the store; the real event grid comes with its own card. -->
+<section class="mx-auto max-w-5xl space-y-4 p-4">
+  <div class="flex flex-wrap items-center gap-3">
+    <label class="flex items-center gap-2">
+      City
+      <select
+        class="rounded border px-2 py-1"
+        [value]="store.filter().city ?? ''"
+        (change)="onCityChange($event)"
+      >
+        <option value="">All cities</option>
+        @for (city of store.cities(); track city) {
+          <option [value]="city">{{ city }}</option>
+        }
+      </select>
+    </label>
+
+    <span class="text-sm opacity-70">
+      {{ store.total() }} events
+      @if (store.loading()) {
+        · loading…
+      }
+    </span>
+  </div>
+
+  @if (store.error()) {
+    <p role="alert" class="text-red-600">Couldn't load events.</p>
+  }
+
+  <ul [class.opacity-50]="store.loading()">
+    @for (event of store.events(); track event.id) {
+      <li>
+        <a [routerLink]="['/events', event.id]">{{ event.title }}</a>
+        <span class="text-sm opacity-70"> · {{ event.city }}</span>
+      </li>
+    } @empty {
+      @if (!store.loading() && !store.error()) {
+        <li>No events found.</li>
+      }
+    }
+  </ul>
+
+  @if (store.totalPages() > 1) {
+    <nav class="flex items-center gap-3" aria-label="Pages">
+      <button
+        type="button"
+        [disabled]="store.filter().page === 0"
+        (click)="store.setPage((store.filter().page ?? 0) - 1)"
+      >
+        Previous
+      </button>
+      <span>Page {{ (store.filter().page ?? 0) + 1 }} of {{ store.totalPages() }}</span>
+      <button
+        type="button"
+        [disabled]="(store.filter().page ?? 0) + 1 >= store.totalPages()"
+        (click)="store.setPage((store.filter().page ?? 0) + 1)"
+      >
+        Next
+      </button>
+    </nav>
+  }
+</section>
