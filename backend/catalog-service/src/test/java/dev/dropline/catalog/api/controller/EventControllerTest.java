@@ -10,12 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import dev.dropline.catalog.api.dto.EventDetailDto;
 import dev.dropline.catalog.api.dto.EventLayoutDto;
+import dev.dropline.catalog.api.dto.EventPageDto;
 import dev.dropline.catalog.api.exception.InvalidSortException;
 import dev.dropline.catalog.api.exception.ProblemMapper;
 import dev.dropline.catalog.config.HttpCachingConfig;
 import dev.dropline.catalog.domain.entity.EventStatus;
 import dev.dropline.catalog.domain.layout.SeatBlock;
 import dev.dropline.catalog.domain.layout.Section;
+import dev.dropline.catalog.service.EventFilter;
 import dev.dropline.catalog.service.EventService;
 import java.time.Instant;
 import java.util.List;
@@ -32,9 +34,6 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -60,8 +59,7 @@ class EventControllerTest {
     }
 
     private void mockEmptyPage() {
-        when(eventService.findEvents(any(), any(), any(), any(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 12), 0));
+        when(eventService.findEvents(any(EventFilter.class))).thenReturn(new EventPageDto(List.of(), 0, 12, 0));
     }
 
     @Test
@@ -76,14 +74,13 @@ class EventControllerTest {
                 .andExpect(jsonPath("$.page.totalElements").value(0));
 
         verify(eventService)
-                .findEvents(
-                        isNull(),
-                        isNull(),
-                        isNull(),
-                        isNull(),
-                        argThat(pageable -> pageable.getPageNumber() == 0
-                                && pageable.getPageSize() == 12
-                                && pageable.getSort().getOrderFor("startsAt").isAscending()));
+                .findEvents(argThat(filter -> filter.city() == null
+                        && filter.from() == null
+                        && filter.to() == null
+                        && filter.statuses().equals(EventFilter.DEFAULT_STATUSES)
+                        && filter.page() == 0
+                        && filter.size() == 12
+                        && filter.sort().getOrderFor("startsAt").isAscending()));
     }
 
     @Test
@@ -94,7 +91,8 @@ class EventControllerTest {
                 .andExpect(status().isOk());
 
         verify(eventService)
-                .findEvents(eq(Set.of(EventStatus.ON_SALE)), eq("Barcelona"), isNull(), isNull(), any(Pageable.class));
+                .findEvents(argThat(filter ->
+                        filter.city().equals("Barcelona") && filter.statuses().equals(Set.of(EventStatus.ON_SALE))));
     }
 
     @Test
@@ -105,12 +103,8 @@ class EventControllerTest {
                 .andExpect(status().isOk());
 
         verify(eventService)
-                .findEvents(
-                        isNull(),
-                        isNull(),
-                        eq(Instant.parse("2026-12-01T00:00:00Z")),
-                        eq(Instant.parse("2027-01-01T00:00:00Z")),
-                        any(Pageable.class));
+                .findEvents(argThat(filter -> filter.from().equals(Instant.parse("2026-12-01T00:00:00Z"))
+                        && filter.to().equals(Instant.parse("2027-01-01T00:00:00Z"))));
     }
 
     @Test
@@ -119,7 +113,8 @@ class EventControllerTest {
 
         mockMvc.perform(get("/api/events").param("city", " ")).andExpect(status().isOk());
 
-        verify(eventService).findEvents(isNull(), eq(" "), isNull(), isNull(), any(Pageable.class));
+        // the filter normalises a blank city to "no city filter"
+        verify(eventService).findEvents(argThat(filter -> filter.city() == null));
     }
 
     @Test
@@ -130,14 +125,9 @@ class EventControllerTest {
                 .andExpect(status().isOk());
 
         verify(eventService)
-                .findEvents(
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        argThat(pageable -> pageable.getPageNumber() == 1
-                                && pageable.getPageSize() == 5
-                                && pageable.getSort().getOrderFor("minPrice").isDescending()));
+                .findEvents(argThat(filter -> filter.page() == 1
+                        && filter.size() == 5
+                        && filter.sort().getOrderFor("minPrice").isDescending()));
     }
 
     @Test
@@ -204,13 +194,7 @@ class EventControllerTest {
 
     @Test
     void shouldReturn400WhenSortPropertyIsInvalid() throws Exception {
-        when(eventService.findEvents(
-                        isNull(),
-                        nullable(String.class),
-                        nullable(Instant.class),
-                        nullable(Instant.class),
-                        any(Pageable.class)))
-                .thenThrow(new InvalidSortException("foo"));
+        when(eventService.findEvents(any(EventFilter.class))).thenThrow(new InvalidSortException("foo"));
 
         mockMvc.perform(get("/api/events").param("sort", "foo"))
                 .andExpect(status().isBadRequest())

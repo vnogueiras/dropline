@@ -6,6 +6,7 @@ import dev.dropline.catalog.api.dto.EventSummaryDto;
 import dev.dropline.catalog.api.exception.InvalidRequestException;
 import dev.dropline.catalog.api.exception.NotFoundException;
 import dev.dropline.catalog.domain.entity.EventStatus;
+import dev.dropline.catalog.service.EventFilter;
 import dev.dropline.catalog.service.EventService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -16,9 +17,6 @@ import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.CacheControl;
@@ -45,16 +43,14 @@ public class EventController {
             throw new InvalidRequestException("The 'to' date must not be before the 'from' date");
         }
 
-        Set<EventStatus> statuses = status == null ? null : Set.of(status);
         Instant fromInstant = from != null ? from.atStartOfDay(ZoneOffset.UTC).toInstant() : null;
         Instant toInstant =
                 to != null ? to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant() : null;
 
-        Pageable pageable = PageRequest.of(page, size, parseSort(sort));
+        EventFilter filter = new EventFilter(
+                city, fromInstant, toInstant, status == null ? null : Set.of(status), page, size, parseSort(sort));
 
-        Page<EventSummaryDto> result = eventService.findEvents(statuses, city, fromInstant, toInstant, pageable);
-
-        return new PagedModel<>(result);
+        return new PagedModel<>(eventService.findEvents(filter).toPage());
     }
 
     @GetMapping("/{id}")

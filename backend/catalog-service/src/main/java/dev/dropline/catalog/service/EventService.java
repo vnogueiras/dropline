@@ -2,10 +2,10 @@ package dev.dropline.catalog.service;
 
 import dev.dropline.catalog.api.dto.EventDetailDto;
 import dev.dropline.catalog.api.dto.EventLayoutDto;
-import dev.dropline.catalog.api.dto.EventSummaryDto;
+import dev.dropline.catalog.api.dto.EventPageDto;
 import dev.dropline.catalog.api.mapper.EventMapper;
+import dev.dropline.catalog.config.CacheNames;
 import dev.dropline.catalog.domain.entity.Event;
-import dev.dropline.catalog.domain.entity.EventStatus;
 import dev.dropline.catalog.domain.entity.PriceTier;
 import dev.dropline.catalog.domain.entity.Venue;
 import dev.dropline.catalog.domain.layout.LayoutNode;
@@ -18,7 +18,9 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -36,36 +38,29 @@ public class EventService {
     private final EventMapper eventMapper;
     private final JsonMapper jsonMapper;
 
-    public Page<EventSummaryDto> findEvents(
-            Set<EventStatus> statuses, String city, Instant from, Instant to, Pageable pageable) {
-        Specification<Event> specification = Specification.unrestricted();
+    @Cacheable(cacheNames = CacheNames.EVENTS_LIST, key = "#filter.cacheKey()")
+    public EventPageDto findEvents(EventFilter filter) {
+        Specification<Event> specification =
+                Specification.<Event>unrestricted().and(EventSpecifications.statusIn(filter.statuses()));
 
-        var statusesLocal = Optional.ofNullable(statuses)
-                .filter(s -> !s.isEmpty())
-                .orElse(Set.of(EventStatus.ON_SALE, EventStatus.PUBLISHED));
-
-        specification = specification.and(EventSpecifications.statusIn(statusesLocal));
-
-        var cityLocal = city;
-        if (cityLocal != null && !cityLocal.isBlank()) {
-            cityLocal = cityLocal.strip();
-            specification = specification.and(EventSpecifications.cityEquals(cityLocal));
+        if (filter.city() != null) {
+            specification = specification.and(EventSpecifications.cityEquals(filter.city()));
         }
 
-        var fromLocal = from;
-        if (fromLocal == null) {
-            fromLocal = Instant.now();
+        // "upcoming" is applied here and not in the filter, so the cache key stays stable (see EventFilter)
+        Instant from = filter.from() != null ? filter.from() : Instant.now();
+        specification = specification.and(EventSpecifications.startsOnOrAfter(from));
+
+        if (filter.to() != null) {
+            specification = specification.and(EventSpecifications.startsBefore(filter.to()));
         }
 
-        specification = specification.and(EventSpecifications.startsOnOrAfter(fromLocal));
-
-        if (to != null) {
-            specification = specification.and(EventSpecifications.startsBefore(to));
-        }
-
-        return eventRepository.findEventSummaries(specification, mapSort(pageable));
+        return EventPageDto.of(eventRepository.findEventSummaries(specification, mapSort(filter.pageable())));
     }
 
+    // `unless`: Spring unwraps the Optional, so an unknown id gives null, and null can't be cached
+    // (disableCachingNullValues). It also means 404s are never cached.
+    @Cacheable(cacheNames = CacheNames.EVENTS_DETAIL, key = "#eventId", unless = "#result == null")
     public Optional<EventDetailDto> findDetailedEvent(UUID eventId) {
         return eventRepository.findDetailedById(eventId).map(event -> {
             Map<UUID, Long> seatCounts = seatRepository.countSeatsByTier(eventId).stream()
@@ -96,6 +91,7 @@ public class EventService {
         });
     }
 
+    @Cacheable(cacheNames = CacheNames.CITIES, key = "'all'")
     public List<String> findCities() {
         return venueRepository.findDistinctCities();
     }
@@ -112,6 +108,22 @@ public class EventService {
 
             return new EventLayoutDto(eventId, venue.getName(), layout, seats);
         });
+    }
+
+    /**
+     * Drops the cached data of one event. Nothing calls this yet: the admin updates in Phase 5 will.
+     * The list cache is cleared completely because we can't know which pages contain the event.
+     */
+    // beforeInvocation = true makes Spring use the *immediate* variants (Cache#evictIfPresent / #invalidate).
+    // The default (after invocation) uses Cache#clear, which Spring Data Redis may run deferred, so the
+    // list entries could still be there right after this method returns.
+    @Caching(
+            evict = {
+                @CacheEvict(cacheNames = CacheNames.EVENTS_DETAIL, key = "#eventId", beforeInvocation = true),
+                @CacheEvict(cacheNames = CacheNames.EVENTS_LIST, allEntries = true, beforeInvocation = true)
+            })
+    public void evictEvent(UUID eventId) {
+        // the annotations do the work
     }
 
     private Pageable mapSort(Pageable pageable) {
