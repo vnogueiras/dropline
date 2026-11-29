@@ -62,6 +62,12 @@ class EventCachingIT {
     @Autowired
     private EventController eventController;
 
+    @Autowired
+    private MeterRegistry meterRegistry;
+
+    @Autowired
+    private EventController eventController;
+
     private Statistics statistics;
 
     private UUID eventId;
