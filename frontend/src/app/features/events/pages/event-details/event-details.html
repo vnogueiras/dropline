@@ -1,1 +1,19 @@
-<h1>Event {{ id() }}</h1>
+<!-- Minimal detail view to exercise the resource; the full page comes with its own card. -->
+<section class="mx-auto max-w-3xl space-y-3 p-4">
+  <a routerLink="/events">← All events</a>
+
+  @if (eventRes.isLoading()) {
+    <p>Loading…</p>
+  } @else if (notFound()) {
+    <h1 class="text-xl font-semibold">Event not found</h1>
+    <p>This event doesn't exist or is no longer available.</p>
+  } @else if (eventRes.error()) {
+    <p role="alert" class="text-red-600">Couldn't load this event. Please try again.</p>
+  } @else if (event(); as event) {
+    <h1 class="text-2xl font-semibold">{{ event.title }}</h1>
+    <p>{{ event.venue.name }} · {{ event.venue.city }}</p>
+    @if (event.priceRange.min !== null) {
+      <p>From {{ formatPrice(event.priceRange.min, event.priceTiers[0]?.currency ?? 'EUR') }}</p>
+    }
+  }
+</section>
