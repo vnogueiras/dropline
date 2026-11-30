@@ -1,0 +1,30 @@
+<div class="flex flex-wrap items-start gap-4">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full sm:w-56">
+    <mat-label>City</mat-label>
+    <mat-select [value]="filter().city ?? null" (selectionChange)="onCityChange($event.value)">
+      <mat-option [value]="null">All cities</mat-option>
+      @for (city of cities(); track city) {
+        <mat-option [value]="city">{{ city }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full sm:w-72">
+    <mat-label>Dates</mat-label>
+    <mat-date-range-input [formGroup]="dates" [rangePicker]="picker">
+      <input matStartDate formControlName="start" placeholder="From" />
+      <input matEndDate formControlName="end" placeholder="To" (dateChange)="onDatesChange()" />
+    </mat-date-range-input>
+    <mat-datepicker-toggle matIconSuffix [for]="picker" />
+    <mat-date-range-picker #picker (closed)="onDatesChange()" />
+  </mat-form-field>
+
+  <div class="flex gap-2 sm:self-center">
+    @if (filter().from || filter().to) {
+      <button mat-button type="button" (click)="clearDates()">Clear dates</button>
+    }
+    @if (hasFilters()) {
+      <button mat-stroked-button type="button" (click)="clearAll()">Clear filters</button>
+    }
+  </div>
+</div>

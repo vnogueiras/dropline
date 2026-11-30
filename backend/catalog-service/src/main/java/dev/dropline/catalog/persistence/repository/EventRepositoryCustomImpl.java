@@ -51,7 +51,10 @@ public class EventRepositoryCustomImpl implements EventRepositoryCustom {
                 eventRoot.get("startsAt"),
                 eventRoot.get("status"),
                 venueJoin.get("name"),
-                venueJoin.get("city")));
+                venueJoin.get("city"),
+                eventRoot.get("saleStartsAt"),
+                minPriceCents(query, eventRoot, criteriaBuilder),
+                priceCurrency(query, eventRoot, criteriaBuilder)));
 
         applySpecification(specification, eventRoot, query, criteriaBuilder);
 
@@ -85,6 +88,33 @@ public class EventRepositoryCustomImpl implements EventRepositoryCustom {
         typedQuery.setMaxResults(pageable.getPageSize());
 
         return typedQuery.getResultList();
+    }
+
+    /**
+     * {@code (SELECT min(pt.priceCents) FROM PriceTier pt WHERE pt.event = e)}: a correlated subquery in the
+     * SELECT, so every row gets its cheapest price without loading the tiers (no N+1, no GROUP BY).
+     * {@code null} when the event has no tiers.
+     */
+    private static Subquery<Integer> minPriceCents(
+            CriteriaQuery<?> query, Root<Event> eventRoot, CriteriaBuilder criteriaBuilder) {
+        Subquery<Integer> subquery = query.subquery(Integer.class);
+        Root<PriceTier> priceTier = subquery.from(PriceTier.class);
+        subquery.select(criteriaBuilder.min(priceTier.<Integer>get("priceCents")));
+        subquery.where(criteriaBuilder.equal(priceTier.get("event").get("id"), eventRoot.get("id")));
+        return subquery;
+    }
+
+    /**
+     * The currency of the event's prices. {@code least(...)} picks one value per event, which assumes a single
+     * currency per event (true for all events today); mixed currencies would need the cheapest tier's currency.
+     */
+    private static Subquery<String> priceCurrency(
+            CriteriaQuery<?> query, Root<Event> eventRoot, CriteriaBuilder criteriaBuilder) {
+        Subquery<String> subquery = query.subquery(String.class);
+        Root<PriceTier> priceTier = subquery.from(PriceTier.class);
+        subquery.select(criteriaBuilder.least(priceTier.<String>get("currency")));
+        subquery.where(criteriaBuilder.equal(priceTier.get("event").get("id"), eventRoot.get("id")));
+        return subquery;
     }
 
     private long countEvents(Specification<Event> specification, CriteriaBuilder criteriaBuilder) {

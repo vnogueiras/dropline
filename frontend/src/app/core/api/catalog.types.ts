@@ -121,9 +121,14 @@ export interface components {
     };
     EventSummaryDto: {
       city: string;
+      currency: string;
       /** Format: uuid */
       id: string;
       imageUrl: string;
+      /** Format: int32 */
+      minPriceCents: number;
+      /** Format: date-time */
+      saleStartsAt: string;
       /** Format: date-time */
       startsAt: string;
       /** @enum {string} */

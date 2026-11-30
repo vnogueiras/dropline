@@ -275,12 +275,23 @@
           "city" : {
             "type" : "string"
           },
+          "currency" : {
+            "type" : "string"
+          },
           "id" : {
             "type" : "string",
             "format" : "uuid"
           },
           "imageUrl" : {
             "type" : "string"
+          },
+          "minPriceCents" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "saleStartsAt" : {
+            "type" : "string",
+            "format" : "date-time"
           },
           "startsAt" : {
             "type" : "string",

@@ -16,6 +16,9 @@ const concert: EventSummary = {
   status: 'ON_SALE',
   venueName: 'Ziggo Dome',
   city: 'Amsterdam',
+  saleStartsAt: '2027-05-15T19:00:00Z',
+  minPriceCents: 5000,
+  currency: 'EUR',
 };
 
 function pageOf(
@@ -113,6 +116,23 @@ describe('EventStore', () => {
     store.setDateRange('2026-12-01', '2026-12-31');
     await settle();
     const req = eventsRequest();
+    expect(req.request.params.get('from')).toBe('2026-12-01');
+    expect(req.request.params.get('to')).toBe('2026-12-31');
+    expect(req.request.params.get('page')).toBe('0');
+    req.flush(pageOf([]));
+  });
+
+  it('applies city and dates from the filter bar in one request, back on page 0', async () => {
+    (await start()).flush(pageOf([concert], 0, 30));
+    store.setPage(2);
+    await settle();
+    eventsRequest().flush(pageOf([concert], 2, 30));
+
+    store.setFilters({ city: 'Budapest', from: '2026-12-01', to: '2026-12-31' });
+    await settle();
+
+    const req = eventsRequest();
+    expect(req.request.params.get('city')).toBe('Budapest');
     expect(req.request.params.get('from')).toBe('2026-12-01');
     expect(req.request.params.get('to')).toBe('2026-12-31');
     expect(req.request.params.get('page')).toBe('0');
