@@ -5,8 +5,11 @@ pre-commit:
       run: cd backend && mvn spotless:check
 
     prettier:
+      # run inside frontend/: Prettier loads plugins (prettier-plugin-tailwindcss) from the working
+      # directory's node_modules. {staged_files} become relative to frontend/ too.
+      root: "frontend/"
       glob: "frontend/**/*.{ts,html,scss,css,json}"
-      run: frontend/node_modules/.bin/prettier --check {staged_files}
+      run: node_modules/.bin/prettier --check {staged_files}
 
 commit-msg:
   commands:

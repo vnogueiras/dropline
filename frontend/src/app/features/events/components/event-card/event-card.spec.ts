@@ -60,12 +60,15 @@ describe('EventCard', () => {
     expect(time?.textContent?.trim()).toMatch(/^\w{3} \d{1,2} \w{3}, \d{2}:\d{2}$/); // e.g. "Tue 15 Jun, 21:00"
   });
 
-  it.each<[EventStatus, string]>([
-    ['ON_SALE', 'On sale'],
-    ['SOLD_OUT', 'Sold out'],
-    ['PUBLISHED', 'Coming soon'],
-  ])('shows a badge for %s', (status, label) => {
-    expect(render({ ...concert, status }).textContent).toContain(label);
+  it.each<[EventStatus, string, string]>([
+    ['ON_SALE', 'On sale', 'bg-green-100'],
+    ['SOLD_OUT', 'Sold out', 'bg-gray-200'],
+    ['PUBLISHED', 'Coming soon', 'bg-blue-100'],
+  ])('shows a badge for %s', (status, label, color) => {
+    const badge = render({ ...concert, status }).querySelector('[data-testid="status-badge"]');
+
+    expect(badge?.textContent).toContain(label);
+    expect(badge?.classList).toContain(color);
   });
 
   it('shows the cheapest price', () => {
@@ -92,9 +95,9 @@ describe('EventCard', () => {
   });
 
   it('shows no badge for a finished event', () => {
-    const card = render({ ...concert, status: 'FINISHED' });
-
-    expect(card.querySelector('span.rounded-full')).toBeNull();
+    expect(
+      render({ ...concert, status: 'FINISHED' }).querySelector('[data-testid="status-badge"]'),
+    ).toBeNull();
   });
 
   it('renders the image with an empty alt once it is in view', async () => {

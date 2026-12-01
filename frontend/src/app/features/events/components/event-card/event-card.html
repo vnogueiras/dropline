@@ -35,6 +35,7 @@
       <!-- a plain span, not mat-chip: a static label, and Tailwind colours apply directly -->
       <span
         class="inline-block rounded-full px-2 py-0.5 text-xs font-medium"
+        data-testid="status-badge"
         [class]="status.classes"
       >
         {{ status.label }}

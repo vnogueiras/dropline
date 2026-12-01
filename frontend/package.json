@@ -8,8 +8,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
-    "format": "prettier --write \"src/**/*.{ts,html,css,scss,json}\" \"*.json\" \"*.html\"",
-    "format:check": "prettier --check \"src/**/*.{ts,html,css,scss,json}\" \"*.json\"",
+    "format": "prettier --write \"src/**/*.{ts,html,css,scss,json}\" \"*.json\" .prettierrc",
+    "format:check": "prettier --check \"src/**/*.{ts,html,css,scss,json}\" \"*.json\" .prettierrc",
     "gen:api": "openapi-typescript ../docs/openapi/catalog.json -o src/app/core/api/catalog.types.ts --properties-required-by-default && prettier --write src/app/core/api/catalog.types.ts"
   },
   "overrides": {
