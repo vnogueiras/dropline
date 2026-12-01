@@ -1,7 +1,12 @@
-<!-- Minimal detail view to exercise the resource; the full page comes with its own card. -->
-<section class="mx-auto max-w-3xl space-y-3 p-4">
-  <a routerLink="/events">← All events</a>
-
+<section class="mx-auto max-w-6xl space-y-6">
+  <a
+    routerLink="/events"
+    [queryParams]="backQueryParams()"
+    class="inline-flex items-center gap-1 hover:underline"
+  >
+    <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">arrow_back</mat-icon>
+    All events
+  </a>
   @if (eventRes.isLoading()) {
     <p>Loading…</p>
   } @else if (notFound()) {
@@ -10,10 +15,95 @@
   } @else if (eventRes.error()) {
     <p role="alert" class="text-red-600">Couldn't load this event. Please try again.</p>
   } @else if (event(); as event) {
-    <h1 class="text-2xl font-semibold">{{ event.title }}</h1>
-    <p>{{ event.venue.name }} · {{ event.venue.city }}</p>
-    @if (event.priceRange.min !== null) {
-      <p>From {{ formatPrice(event.priceRange.min, event.priceTiers[0]?.currency ?? 'EUR') }}</p>
-    }
+    <!-- Hero -->
+    <!-- bg-gray-800: without an image, the white title still has a dark background -->
+    <div class="relative h-64 overflow-hidden rounded-xl bg-gray-800 md:h-96">
+      @if (event.imageUrl; as imageUrl) {
+        <img [ngSrc]="imageUrl" fill priority class="object-cover" alt="" />
+      }
+      <div class="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent"></div>
+      <div class="absolute inset-x-0 bottom-0 p-6 text-white">
+        <h1 class="text-3xl font-bold md:text-4xl">{{ event.title }}</h1>
+        <p class="mt-1 opacity-90">{{ event.venue.name }} · {{ event.venue.city }}</p>
+      </div>
+    </div>
+
+    <!-- Two columns -->
+    <div class="mt-8 grid gap-8 lg:grid-cols-[2fr_1fr]">
+      <div class="space-y-6">
+        <h2 class="text-xl font-semibold">About this event</h2>
+        <p>{{ event.description ?? 'No description available.' }}</p>
+
+        <h2 class="text-xl font-semibold">Tickets</h2>
+        <table
+          mat-table
+          [dataSource]="event.priceTiers"
+          class="w-full overflow-hidden rounded-lg shadow"
+        >
+          <ng-container matColumnDef="name">
+            <th mat-header-cell *matHeaderCellDef>Name</th>
+            <td mat-cell *matCellDef="let tier">{{ tier.name }}</td>
+          </ng-container>
+
+          <!-- numbers right-aligned, so the digits line up -->
+          <ng-container matColumnDef="price">
+            <th mat-header-cell *matHeaderCellDef class="text-right">Price</th>
+            <td mat-cell *matCellDef="let tier" class="text-right">
+              {{ formatPrice(tier.priceCents, tier.currency) }}
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="seats">
+            <th mat-header-cell *matHeaderCellDef class="text-right">Seats</th>
+            <td mat-cell *matCellDef="let tier" class="text-right">{{ tier.seatCount }}</td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+        </table>
+      </div>
+
+      <aside class="space-y-4">
+        <div>
+          <p class="text-lg font-medium">
+            <time [attr.datetime]="event.startsAt">{{
+              event.startsAt | date: 'EEEE d MMMM y, HH:mm'
+            }}</time>
+          </p>
+          <!-- DatePipe shows the time in the browser's zone: say which one -->
+          <p class="text-sm opacity-70">{{ timeZone }} time</p>
+        </div>
+        <!-- step 3: countdown (only ticking before the sale opens) -->
+        @if (event.status === 'PUBLISHED' && event.saleStartsAt; as saleStartsAt) {
+          <app-sale-countdown [saleStartsAt]="saleStartsAt" (saleStarted)="onSaleStarted()" />
+        }
+
+        <!-- step 4: status banner -->
+        @if (banner(); as banner) {
+          <p
+            class="flex items-center gap-2 rounded-lg px-4 py-3 font-medium"
+            [class]="banner.classes"
+          >
+            <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">{{
+              banner.icon
+            }}</mat-icon>
+            {{ banner.text }}
+          </p>
+        }
+
+        <!-- step 4: call to action; disabled until seat selection exists (Phase 2) -->
+        <button
+          mat-flat-button
+          type="button"
+          class="w-full"
+          [disabled]="!canChooseSeats()"
+          aria-describedby="choose-seats-hint"
+        >
+          <mat-icon fontSet="material-symbols-outlined" aria-hidden="true">event_seat</mat-icon>
+          Choose seats
+        </button>
+        <p id="choose-seats-hint" class="text-sm opacity-80">Seat selection opens soon.</p>
+      </aside>
+    </div>
   }
 </section>
