@@ -133,31 +133,60 @@ only when the code is compiled with `-g` (Maven compiles with debug info by defa
 
 ## Run it locally
 
-> Requirements are checked for you: `./scripts/doctor.sh` lists every tool, its version, and how to install anything missing.
+### Just run it: Docker only, no Java or Node needed
 
 ```bash
 git clone https://github.com/vnogueiras/dropline.git
 cd dropline
-
-./scripts/doctor.sh                                  # check your toolchain
-cp .env.example .env                                 # local ports and passwords (git-ignored)
-
-# Postgres, Redis, Kafka, Kafka UI (run from the repo root)
-docker compose --env-file .env -f infra/docker-compose.yml --profile infra up -d
+make app
 ```
 
-> Always pass `--env-file .env`. The compose file lives in `infra/`, but `.env` is in the repo root, so without the flag
-> every `${...}` variable is empty: Postgres gets a random host port instead of 5432 and Redis restarts in a loop.
+Then open **http://localhost:4200**. The first run takes a few minutes: it builds both images (the backend inside a
+JDK 25 container, the frontend in a multi-stage Docker build), starts Postgres, Redis and Kafka, migrates the database
+and seeds demo events. Later runs take seconds.
+
+| Command | What it does |
+|---|---|
+| `make` | List all commands |
+| `make app` | Everything: infra + catalog-service + frontend |
+| `make infra` | Infra only, to run the services from your IDE |
+| `make stop-app` | Stop the two app containers, keep the infra (back to the IDE) |
+| `make image-backend` | Rebuild the catalog-service image after backend changes (`make app` rebuilds the frontend itself) |
+| `make ps` / `make logs s=catalog-service` | Status and health / follow logs |
+| `make reset-db` | Fresh Postgres + Redis: the next start migrates and seeds again |
+| `make down` | Stop and remove the containers (data is kept) |
 
 | What | Where |
 |---|---|
-| Kafka UI | http://localhost:8090 |
-| PostgreSQL | `localhost:5432` (one database per service) |
-| Redis | `localhost:6379` |
-| Prometheus | http://localhost:9090 (scrapes `localhost:8081/actuator/prometheus`) |
+| **Dropline** | http://localhost:4200 |
+| API + Swagger UI | http://localhost:8081/swagger-ui.html |
 | Grafana | http://localhost:3000 (catalog dashboard on the home page, no login needed) |
+| Prometheus | http://localhost:9090 (scrapes catalog-service in Docker or on your machine) |
+| Kafka UI | http://localhost:8090 |
+| PostgreSQL / Redis | `localhost:5432` (one database per service) / `localhost:6379` |
 
-The services and the Angular app arrive in Phase 1; this section will grow into a one-command start.
+**Images**
+- `dropline/catalog-service`: built with Jib on `eclipse-temurin:25-jre`, **190 MB** (compressed size; Docker Desktop's
+  `docker images` shows ~670 MB "disk usage", which counts the layers twice). Runs as a non-root user.
+- `dropline/frontend`: nginx serving the Angular build. It proxies `/api` to catalog-service and falls back to
+  `index.html` for client-side routes.
+
+### Develop: services from your IDE
+
+> `./scripts/doctor.sh` checks the toolchain (JDK 25, Node 24, Docker) and tells you how to install anything missing.
+
+```bash
+make infra                                  # Postgres, Redis, Kafka, Prometheus, Grafana
+(cd frontend && npm ci && npm start)        # http://localhost:4200, /api proxied to :8081
+```
+Start the backend by running `CatalogServiceApplication` in IntelliJ.
+
+The app runs with the `local` profile (localhost connections, demo data) by default. The containers use
+`docker,demo` instead: same image everywhere, the environment picks the profile.
+
+> Not using `make`? Always pass `--env-file .env` to Compose: the compose file lives in `infra/`, but `.env` is in the
+> repo root, so without the flag every `${...}` variable is empty. `docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d`
+> works once the backend image exists (`make image-backend`).
 
 ## Repository layout
 
