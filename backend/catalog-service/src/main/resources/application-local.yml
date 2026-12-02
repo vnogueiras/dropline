@@ -1,29 +1,11 @@
-server:
-  port: 8081
-
+# Running from the IDE / terminal against `docker compose --profile infra` (ports published on localhost).
+# Only connection details live here; app behaviour is in application.yml.
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/catalog
     username: catalog_user
     password: catalog_local_password
-
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate
-    properties:
-      hibernate:
-        format_sql: true
-
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-
   data:
     redis:
       host: localhost
-      port: 6379
       password: ${REDIS_PASSWORD:local_redis_password}
-      # fail fast when Redis is down, so the cache fallback (CacheConfig) costs milliseconds, not a minute
-      timeout: 500ms
-      connect-timeout: 500ms

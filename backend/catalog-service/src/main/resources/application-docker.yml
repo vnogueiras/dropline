@@ -1,0 +1,12 @@
+# Running as a container on the Compose network (P1-18): other containers are reached by service name.
+# Ports are the container ports (5432, 6379), not the host ports from .env (POSTGRES_PORT, REDIS_PORT).
+# Secrets have no defaults on purpose: a missing variable fails at startup instead of silently using a repo value.
+spring:
+  datasource:
+    url: jdbc:postgresql://${CATALOG_DB_HOST:postgres}:5432/catalog
+    username: catalog_user
+    password: ${CATALOG_DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      password: ${REDIS_PASSWORD}
