@@ -32,7 +32,10 @@ export class SaleCountdown {
   /** ISO instant from the API, e.g. "2027-05-15T19:00:00Z". */
   readonly saleStartsAt = input.required<string>();
 
-  /** Emitted once when the countdown reaches zero (the page can reload the event: its status may change). */
+  /**
+   * Emitted once when the countdown reaches zero (the page can reload the event: its status may change).
+   * Not emitted when the sale had already started when the countdown was created.
+   */
   readonly saleStarted = output<void>();
 
   /** The current time, as a signal so `remaining` recomputes when it changes. */
@@ -52,12 +55,23 @@ export class SaleCountdown {
     // the timer must not outlive the component (navigating away would leak it otherwise)
     inject(DestroyRef).onDestroy(stop);
 
-    let started = false;
+    // Emit only when the countdown *reaches* zero while it is shown, not when it starts at zero.
+    // A sale that started before the page loaded (the event's status just hasn't changed yet) would
+    // otherwise emit right away -> the page reloads the event -> a new countdown emits again -> an
+    // endless request loop.
+    let counting = false;
+    let done = false;
     effect(() => {
-      if (this.remaining() === 0 && !started) {
-        started = true;
+      if (this.remaining() > 0) {
+        counting = true;
+        return;
+      }
+      if (!done) {
+        done = true;
         stop(); // nothing left to count
-        this.saleStarted.emit();
+        if (counting) {
+          this.saleStarted.emit();
+        }
       }
     });
   }
