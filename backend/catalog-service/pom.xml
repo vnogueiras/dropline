@@ -16,6 +16,11 @@
     <artifactId>catalog-service</artifactId>
     <name>Dropline Catalog Service</name>
 
+    <properties>
+        <!-- P1-18: this module is a deployable service, build its image -->
+        <jib.skip>false</jib.skip>
+    </properties>
+
     <dependencies>
 
         <!-- REST API -->
@@ -160,6 +165,12 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+
+            <!-- P1-18: container image dropline/catalog-service (config in the parent POM) -->
+            <plugin>
+                <groupId>com.google.cloud.tools</groupId>
+                <artifactId>jib-maven-plugin</artifactId>
             </plugin>
 
             <plugin>
