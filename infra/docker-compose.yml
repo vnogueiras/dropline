@@ -1,3 +1,7 @@
+# Profiles (P1-18):
+#   docker compose ... up -d                  infra only (no profile): run the services from the IDE against it
+#   docker compose ... --profile app up -d    infra + catalog-service + frontend: the whole app, no Java/Node needed
+# Always pass --env-file .env from the repo root (or use the Makefile).
 services:
   postgres:
     image: postgres:17
@@ -86,8 +90,6 @@ services:
       KAFKA_BOOTSTRAP_SERVER: kafka:29092
       TOPICS_FILE: /config/topics.txt
     restart: "no"
-    profiles:
-      - infra
 
   kafka-ui:
     image: kafbat/kafka-ui:latest
@@ -102,7 +104,7 @@ services:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
 
-  # Metrics (P1-09): Prometheus scrapes the services on the host, Grafana shows the provisioned dashboard
+  # Metrics (P1-09, P1-18): Prometheus scrapes catalog-service on the host (IDE) or in Compose, Grafana shows the dashboard
   prometheus:
     image: prom/prometheus:latest
     container_name: dropline-prometheus
@@ -134,6 +136,63 @@ services:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
+
+  # ---- the application (profile "app") ----
+
+  # Image built by Maven/Jib, not by Compose: ./mvnw -pl catalog-service -am package -DskipTests jib:dockerBuild
+  catalog-service:
+    image: dropline/catalog-service:latest
+    # never try Docker Hub: a missing image means "build it first", not "download someone else's"
+    pull_policy: never
+    container_name: dropline-catalog-service
+    profiles: [app]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker,demo
+      # :? = refuse to start with a clear message if .env doesn't define it
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?set CATALOG_DB_PASSWORD in .env}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    ports:
+      - "${CATALOG_PORT:-8081}:8081"
+    # gives -XX:MaxRAMPercentage=75 something to be a percentage of (heap ~575 MB);
+    # without a limit the JVM sizes itself from the whole Docker VM
+    mem_limit: 768m
+    healthcheck:
+      # no curl/wget in the JRE image: bash opens the TCP connection itself (/dev/tcp) and speaks plain HTTP.
+      # readiness, not /actuator/health: the app still serves traffic when only Redis is down (cache fallback)
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf "GET /actuator/health/readiness HTTP/1.0\r\n\r\n" >&3 && grep -q UP <&3'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      # Flyway + demo seeding: failures in the first 60s don't count
+      start_period: 60s
+
+  frontend:
+    build: ../frontend
+    image: dropline/frontend:latest
+    container_name: dropline-frontend
+    profiles: [app]
+    restart: unless-stopped
+    depends_on:
+      catalog-service:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    healthcheck:
+      # BusyBox wget; 127.0.0.1 because "localhost" may resolve to IPv6 ::1, where nginx doesn't listen
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
 volumes:
   postgres_data:

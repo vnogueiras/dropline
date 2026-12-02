@@ -2,19 +2,31 @@ spring:
   application:
     name: catalog-service
   jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
     properties:
       hibernate:
+        format_sql: true
         type:
           json_format_mapper: jackson3
         jdbc:
           batch_size: 500
         order_inserts: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
   profiles:
     default: local
   data:
     web:
       pageable:
         serialization-mode: via-dto
+    redis:
+      port: 6379
+      # fail fast when Redis is down, so the cache fallback (CacheConfig) costs milliseconds, not a minute
+      timeout: 500ms
+      connect-timeout: 500ms
   mvc:
     problemdetails:
       enabled: true
@@ -42,6 +54,10 @@ management:
   endpoint:
     health:
       show-details: always
+      # /actuator/health/liveness + /readiness also outside Kubernetes: the Compose health check (P1-18)
+      # and the Kubernetes probes (Phase 6) use the same endpoint
+      probes:
+        enabled: true
 
 info:
   app:

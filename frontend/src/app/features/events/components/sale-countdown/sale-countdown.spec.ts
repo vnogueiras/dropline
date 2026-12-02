@@ -62,6 +62,17 @@ describe('SaleCountdown', () => {
     expect(element.querySelector('[role="timer"]')).toBeNull();
   });
 
+  it('does not emit (and stops its timer) when the sale already started', () => {
+    // the page reloads the event on saleStarted: emitting here would make the page reload forever
+    // while the backend still reports the event as PUBLISHED
+    create('2026-11-01T10:00:00Z');
+
+    advance(5000);
+
+    expect(started).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('stops the timer when the component is destroyed', () => {
     create('2026-12-02T10:00:00Z');
     expect(vi.getTimerCount()).toBe(1);

@@ -33,6 +33,12 @@
         <spotless.version>3.12.0</spotless.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <jib.version>3.5.2</jib.version>
+        <!-- image CPU architecture; switched to arm64 on Apple Silicon by the profile below -->
+        <jib.arch>amd64</jib.arch>
+        <!-- a goal typed on the command line (jib:dockerBuild) runs in EVERY reactor module,
+             so Jib is off by default; deployable services set this to false -->
+        <jib.skip>true</jib.skip>
     </properties>
 
     <dependencyManagement>
@@ -168,8 +174,61 @@
                     </executions>
                 </plugin>
 
+            <!-- Containerization (P1-18): shared Jib config for every service module.
+                 A module opts in by declaring the plugin (no config needed). -->
+                <plugin>
+                    <groupId>com.google.cloud.tools</groupId>
+                    <artifactId>jib-maven-plugin</artifactId>
+                    <version>${jib.version}</version>
+                    <configuration>
+                        <from>
+                            <!-- JRE only: no compiler needed at runtime -->
+                            <image>eclipse-temurin:25-jre</image>
+                            <platforms>
+                                <platform>
+                                    <architecture>${jib.arch}</architecture>
+                                    <os>linux</os>
+                                </platform>
+                            </platforms>
+                        </from>
+                        <to>
+                            <image>dropline/${project.artifactId}</image>
+                            <tags>
+                                <tag>latest</tag>
+                                <tag>${project.version}</tag>
+                            </tags>
+                        </to>
+                        <container>
+                            <ports><port>8081</port></ports>
+                            <jvmFlags>
+                                <!-- heap = 75% of the container memory limit (JVM default is 25%) -->
+                                <jvmFlag>-XX:MaxRAMPercentage=75</jvmFlag>
+                                <!-- crash on OOM so the orchestrator restarts us instead of limping on -->
+                                <jvmFlag>-XX:+ExitOnOutOfMemoryError</jvmFlag>
+                            </jvmFlags>
+                            <!-- don't run as root -->
+                            <user>1000:1000</user>
+                            <!-- No SPRING_PROFILES_ACTIVE here on purpose: the same image runs in
+                                 Compose (docker,demo) and later Kubernetes (gcp); the environment picks. -->
+                        </container>
+                    </configuration>
+                </plugin>
+
             </plugins>
         </pluginManagement>
     </build>
 
+    <profiles>
+        <!-- Apple Silicon: build arm64 images locally so they don't run under emulation.
+             CI (x86) keeps amd64. Activated automatically by the JVM's os.arch. -->
+        <profile>
+            <id>arm64</id>
+            <activation>
+                <os><arch>aarch64</arch></os>
+            </activation>
+            <properties>
+                <jib.arch>arm64</jib.arch>
+            </properties>
+        </profile>
+    </profiles>
 </project>

@@ -1,0 +1,16 @@
+# Keep the build context small and Linux-clean: only what `npm ci` + `ng build` need is sent to Docker.
+node_modules
+dist
+.angular
+coverage
+playwright-report
+test-results
+.vscode
+.idea
+.git
+*.log
+.DS_Store
+# not needed to build the image
+Dockerfile
+.dockerignore
+README.md
