@@ -256,4 +256,8 @@ Seat **availability** (free / held / sold) is not stored here: it belongs to res
 | [0001](adr/0001-database-per-service-one-postgres.md) | Microservices with database-per-service on one PostgreSQL instance |
 | [0002](adr/0002-kafka-kraft-event-backbone.md) | Kafka (KRaft) as the event backbone; JSON envelope now, Avro later |
 | [0003](adr/0003-gcp-gke-over-aws-eks.md) | GCP/GKE over AWS/EKS |
-| 0004+ | Phase 1 decisions (Maven, Redis cache, signals, Tailwind, AVL tree), added in P1-19 |
+| [0004](adr/0004-maven-multi-module-monorepo.md) | Backend as one Maven multi-module reactor in a monorepo |
+| [0005](adr/0005-redis-cache-aside-with-graceful-degradation.md) | Redis cache-aside through Spring Cache, falling back to the database when Redis is down |
+| [0006](adr/0006-signals-and-httpresource-instead-of-ngrx.md) | Frontend state with signals and `httpResource`, no NgRx |
+| [0007](adr/0007-angular-material-components-tailwind-layout.md) | Angular Material for components, Tailwind for layout, Material tokens as the colour source |
+| 0008 | Own persistent AVL tree for the event timeline (added with P1-20, once the benchmark exists) |

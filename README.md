@@ -21,7 +21,7 @@
 ![Angular Material](https://img.shields.io/badge/Angular%20Material-M3-3F51B5?style=flat-square&logo=angular&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 
-[Architecture](docs/architecture.md) · [Decisions](docs/adr/) · [Roadmap](#roadmap) · [Run it locally](#run-it-locally)
+[Phase 1](#phase-1-browse-events) · [Architecture](docs/architecture.md) · [Decisions](docs/adr/) · [Roadmap](#roadmap) · [Run it locally](#run-it-locally)
 
 </div>
 
@@ -83,7 +83,7 @@ flowchart LR
 
 ### Things worth a closer look
 
-- ☕ **Modern Java on purpose:** records, sealed types, pattern matching for `switch`, record patterns, sequenced collections, virtual threads, text blocks. A *Java 9 → 25 features map* will link every feature to the file that uses it.
+- ☕ **Modern Java on purpose:** records, sealed types, pattern matching for `switch`, record patterns, sequenced collections, virtual threads, text blocks. The [Java 9 → 25 features map](#java-9--25-features-map) links every feature to the line that uses it.
 - 🌳 **A hand-written persistent AVL tree** (recursive insert/delete/range queries, property-tested against `TreeMap`) powers the in-memory event timeline behind the calendar.
 - 🗓️ **Time zones done right:** `java.time` end to end, DST-tested month calendars, `.ics` export.
 - 🧯 **One error format everywhere:** every 4xx/5xx is an RFC 9457 `application/problem+json` response. Domain errors are a sealed exception hierarchy mapped with an exhaustive pattern-matching `switch` (no `default`: adding an exception type doesn't compile until it's mapped). The OpenAPI spec is exported to [`docs/openapi/catalog.json`](docs/openapi/catalog.json) on every build.
@@ -130,6 +130,40 @@ only when the code is compiled with `-g` (Maven compiles with debug info by defa
 | 6 | Kubernetes locally: Helm, Strimzi, autoscaling, Grafana | ⚪ |
 | 7 | GCP: Terraform, GKE, Cloud Storage, Cloud Run functions, CI/CD | ⚪ |
 | 8 | Polish: load-test results, demo video, hardening | ⚪ |
+
+## Phase 1: browse events
+
+**What works today:** browse upcoming events by city and date range (paged, filters kept in the URL), open an event
+to see its price tiers, a live sale countdown and its status, all served by one Spring Boot service with a Redis cache
+in front of PostgreSQL. One command (`make app`) runs the whole thing.
+
+<!-- Demo GIF goes here once recorded (P1-19): filter events → open detail → calendar → Grafana hit ratio.
+     <img src="docs/assets/phase1-demo.gif" alt="Filtering events, opening one, and the cache hit ratio in Grafana" width="100%"/> -->
+
+```mermaid
+flowchart LR
+    browser["Browser"] --> fe["frontend<br/>nginx + Angular SPA"]
+    fe -->|"/api/**"| cat["catalog-service<br/>Spring Boot 4 · Java 25"]
+    cat -.->|module dependency| alg["algorithms<br/>persistent AVL tree"]
+    cat <-->|"cache-aside, JSON values"| redis[("Redis")]
+    cat -->|"JPA · Flyway"| pg[("PostgreSQL<br/>catalog database")]
+    prom["Prometheus"] -->|"scrapes /actuator/prometheus"| cat
+    graf["Grafana"] --> prom
+```
+
+| Area | What's in it |
+|---|---|
+| **API** | `GET /api/events` (filters, paging, whitelisted sorting), `/api/events/{id}`, `/api/events/{id}/layout`, `/api/cities` · ETags · [OpenAPI spec](docs/openapi/catalog.json) + Swagger UI |
+| **Errors** | Every 4xx/5xx is RFC 9457 `application/problem+json`, from a sealed exception hierarchy ([below](#errors-and-debugging)) |
+| **Data** | Flyway schema; the venue layout is a recursive JSONB tree walked with sealed types and pattern matching; demo data seeder |
+| **Cache** | Redis cache-aside with per-cache TTLs, falls back to the database when Redis is down ([ADR-0005](docs/adr/0005-redis-cache-aside-with-graceful-degradation.md)) |
+| **Observability** | Micrometer → Prometheus → a provisioned Grafana dashboard: cache hit ratio, request rate, p95 latency |
+| **Frontend** | Zoneless Angular, signals + `httpResource` store ([ADR-0006](docs/adr/0006-signals-and-httpresource-instead-of-ngrx.md)), Material + Tailwind ([ADR-0007](docs/adr/0007-angular-material-components-tailwind-layout.md)), types generated from the OpenAPI spec |
+| **Tests** | JUnit 5 + Testcontainers (real Postgres and Redis), JaCoCo gate ≥ 80% per package, Vitest + Material test harnesses |
+| **Run** | Jib image (190 MB) + nginx image, Compose with health checks, `make app` |
+
+**Next in Phase 1:** the hand-written persistent AVL tree (P1-20) and the month calendar with `.ics` export built on it
+(P1-21).
 
 ## Run it locally
 
@@ -187,6 +221,42 @@ The app runs with the `local` profile (localhost connections, demo data) by defa
 > Not using `make`? Always pass `--env-file .env` to Compose: the compose file lives in `infra/`, but `.env` is in the
 > repo root, so without the flag every `${...}` variable is empty. `docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d`
 > works once the backend image exists (`make image-backend`).
+
+## Java 9 → 25 features map
+
+Modern Java is used where it makes the code clearer, not as decoration. Every row links to the line that uses it.
+
+| Feature | Java | Where | Why |
+|---|---|---|---|
+| `List.of`, `Map.of` | 9 | [`DemoDataSeeder`](backend/catalog-service/src/main/java/dev/dropline/catalog/config/DemoDataSeeder.java#L61) | Immutable seed data (venues, tiers, layouts) without builder noise |
+| `Set.copyOf`, `List.copyOf` | 10 | [`EventFilter`](backend/catalog-service/src/main/java/dev/dropline/catalog/service/EventFilter.java#L35) · [`EventPageDto`](backend/catalog-service/src/main/java/dev/dropline/catalog/api/dto/EventPageDto.java#L18) | Defensive immutable copies: nobody can change a filter after its cache key was computed |
+| `var` | 10 | [`HttpCachingConfig`](backend/catalog-service/src/main/java/dev/dropline/catalog/config/HttpCachingConfig.java#L13) · [`AbstractIntegrationTest`](backend/catalog-service/src/test/java/dev/dropline/catalog/support/AbstractIntegrationTest.java#L56) | Only where the type is obvious from the right-hand side |
+| `java.net.http.HttpClient` | 11 | [`AbstractIntegrationTest`](backend/catalog-service/src/test/java/dev/dropline/catalog/support/AbstractIntegrationTest.java#L37) · [`EtagIT`](backend/catalog-service/src/test/java/dev/dropline/catalog/api/EtagIT.java#L25) | Real HTTP in integration tests, e.g. `ETag` → `If-None-Match` → 304 with no Spring helpers |
+| `String.strip()` | 11 | [`EventController`](backend/catalog-service/src/main/java/dev/dropline/catalog/api/controller/EventController.java#L80) | Unicode-aware trimming of the `sort` parameter (`trim()` only knows ASCII spaces) |
+| `Collectors.teeing` | 12 | [`EventService`](backend/catalog-service/src/main/java/dev/dropline/catalog/service/EventService.java#L79) | Cheapest and most expensive price tier in one pass over the stream |
+| Switch expressions | 14 | [`DemoDataSeeder`](backend/catalog-service/src/main/java/dev/dropline/catalog/config/DemoDataSeeder.java#L127) | City → venue seed as an expression: no fall-through, no forgotten `break` |
+| Helpful NullPointerExceptions | 14 | [Errors and debugging](#errors-and-debugging) | The JVM names the exact `null` in a call chain; on by default |
+| Text blocks | 15 | [`EventRepository`](backend/catalog-service/src/main/java/dev/dropline/catalog/persistence/repository/EventRepository.java#L18) · [`FlywayMigrationIT`](backend/catalog-service/src/test/java/dev/dropline/catalog/persistence/FlywayMigrationIT.java#L39) | Readable multi-line JPQL/SQL and expected JSON bodies in tests |
+| `String.formatted` | 15 | [`EventApiIT`](backend/catalog-service/src/test/java/dev/dropline/catalog/api/EventApiIT.java#L36) | Fill a text-block JSON template with test values |
+| Records + compact constructors | 16 | [`EventFilter`](backend/catalog-service/src/main/java/dev/dropline/catalog/service/EventFilter.java#L25) · [`EventSummaryDto`](backend/catalog-service/src/main/java/dev/dropline/catalog/api/dto/EventSummaryDto.java#L14) | All DTOs and value objects; defaults and validation live in the compact constructor |
+| Pattern matching for `instanceof` | 16 | [`GlobalExceptionHandler`](backend/catalog-service/src/main/java/dev/dropline/catalog/api/exception/GlobalExceptionHandler.java#L134) | Test and cast in one step (`error instanceof FieldError fieldError`) |
+| `Stream.toList()` | 16 | [`EventService`](backend/catalog-service/src/main/java/dev/dropline/catalog/service/EventService.java#L71) | Unmodifiable result, shorter than `collect(Collectors.toList())` |
+| Sealed classes and interfaces | 17 | [`DroplineException`](backend/catalog-service/src/main/java/dev/dropline/catalog/api/exception/DroplineException.java#L3) · [`LayoutNode`](backend/catalog-service/src/main/java/dev/dropline/catalog/domain/layout/LayoutNode.java#L8) | Closed hierarchies: the compiler knows every subtype |
+| Pattern matching for `switch` | 21 | [`ProblemMapper`](backend/catalog-service/src/main/java/dev/dropline/catalog/api/exception/ProblemMapper.java#L21) · [`LayoutWalker`](backend/catalog-service/src/main/java/dev/dropline/catalog/domain/layout/LayoutWalker.java#L9) | Exhaustive switches over sealed types, no `default`: a new exception or layout node type doesn't compile until it is handled |
+| Sequenced collections | 21 | [`EventService`](backend/catalog-service/src/main/java/dev/dropline/catalog/service/EventService.java#L75) | `getFirst()` instead of `get(0)` |
+
+**Coming with the next cards:** `LocalDate.datesUntil`, `Stream.takeWhile`/`dropWhile`, `Optional.or`/`stream` and the
+rest of `java.time` (calendar, P1-21); JPMS `module-info` and record patterns (AVL tree module, P1-20); virtual threads
+(`spring.threads.virtual.enabled`), not switched on yet.
+
+## Algorithms
+
+🚧 Arrives with P1-20: a hand-written **persistent AVL tree** in the plain-Java
+[`algorithms`](backend/algorithms) module (recursive insert/delete/range queries, property-tested against `TreeMap`,
+JMH benchmark) that will power the in-memory event timeline behind the calendar.
+
+Recursion already in use: [`LayoutWalker`](backend/catalog-service/src/main/java/dev/dropline/catalog/domain/layout/LayoutWalker.java#L9) walks the venue layout tree
+(any depth of sections) to count seats and flatten it into seat positions with paths like `Arena/Balcony/Left`.
 
 ## Repository layout
 
