@@ -1,4 +1,5 @@
-# Scrapes the services running on the host (started from the IDE or `mvn spring-boot:run`), P1-09.
+# Scrapes catalog-service wherever it runs (P1-09, P1-18). Only one of the two targets is up at a time,
+# since both use port 8081 on your Mac; the other shows as DOWN on /targets, which is expected.
 global:
   scrape_interval: 5s # short, so the dashboard reacts quickly while you test locally
 
@@ -6,6 +7,13 @@ scrape_configs:
   - job_name: catalog-service
     metrics_path: /actuator/prometheus
     static_configs:
+      # started from the IDE / `mvn spring-boot:run` on the host
       - targets: ['host.docker.internal:8081']
         labels:
           application: catalog-service
+          runtime: host
+      # the container from `docker compose --profile app`: same network, reached by service name
+      - targets: ['catalog-service:8081']
+        labels:
+          application: catalog-service
+          runtime: container
