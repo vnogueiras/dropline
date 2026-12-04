@@ -260,4 +260,4 @@ Seat **availability** (free / held / sold) is not stored here: it belongs to res
 | [0005](adr/0005-redis-cache-aside-with-graceful-degradation.md) | Redis cache-aside through Spring Cache, falling back to the database when Redis is down |
 | [0006](adr/0006-signals-and-httpresource-instead-of-ngrx.md) | Frontend state with signals and `httpResource`, no NgRx |
 | [0007](adr/0007-angular-material-components-tailwind-layout.md) | Angular Material for components, Tailwind for layout, Material tokens as the colour source |
-| 0008 | Own persistent AVL tree for the event timeline (added with P1-20, once the benchmark exists) |
+| [0008](adr/0008-own-persistent-avl-tree-for-the-event-timeline.md) | Own persistent AVL tree for the in-memory event timeline (a learning choice; `TreeMap`/SQL would be the pragmatic default) |

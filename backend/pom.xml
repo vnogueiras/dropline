@@ -33,6 +33,7 @@
         <spotless.version>3.12.0</spotless.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <jmh.version>1.37</jmh.version>
         <jib.version>3.5.2</jib.version>
         <!-- image CPU architecture; switched to arm64 on Apple Silicon by the profile below -->
         <jib.arch>amd64</jib.arch>
@@ -219,6 +220,15 @@
     </build>
 
     <profiles>
+        <!-- JMH benchmarks (P1-20): not part of the normal build or CI.
+             ./mvnw -P bench -pl algorithms-bench -am package -DskipTests && java -jar algorithms-bench/target/benchmarks.jar -->
+        <profile>
+            <id>bench</id>
+            <modules>
+                <module>algorithms-bench</module>
+            </modules>
+        </profile>
+
         <!-- Apple Silicon: build arm64 images locally so they don't run under emulation.
              CI (x86) keeps amd64. Activated automatically by the JVM's os.arch. -->
         <profile>
