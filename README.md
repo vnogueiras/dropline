@@ -229,6 +229,8 @@ Modern Java is used where it makes the code clearer, not as decoration. Every ro
 | Feature | Java | Where | Why |
 |---|---|---|---|
 | `List.of`, `Map.of` | 9 | [`DemoDataSeeder`](backend/catalog-service/src/main/java/dev/dropline/catalog/config/DemoDataSeeder.java#L61) | Immutable seed data (venues, tiers, layouts) without builder noise |
+| JPMS `module-info` | 9 | [`module-info.java`](backend/algorithms/src/main/java/module-info.java) | The algorithms module exports only its `avl` package |
+| `Map.entry` | 9 | [`AvlTree`](backend/algorithms/src/main/java/dev/dropline/algorithms/avl/AvlTree.java) | Immutable key-value pairs returned by `floor`, `ceiling`, `range` and `stream` |
 | `Set.copyOf`, `List.copyOf` | 10 | [`EventFilter`](backend/catalog-service/src/main/java/dev/dropline/catalog/service/EventFilter.java#L35) · [`EventPageDto`](backend/catalog-service/src/main/java/dev/dropline/catalog/api/dto/EventPageDto.java#L18) | Defensive immutable copies: nobody can change a filter after its cache key was computed |
 | `var` | 10 | [`HttpCachingConfig`](backend/catalog-service/src/main/java/dev/dropline/catalog/config/HttpCachingConfig.java#L13) · [`AbstractIntegrationTest`](backend/catalog-service/src/test/java/dev/dropline/catalog/support/AbstractIntegrationTest.java#L56) | Only where the type is obvious from the right-hand side |
 | `java.net.http.HttpClient` | 11 | [`AbstractIntegrationTest`](backend/catalog-service/src/test/java/dev/dropline/catalog/support/AbstractIntegrationTest.java#L37) · [`EtagIT`](backend/catalog-service/src/test/java/dev/dropline/catalog/api/EtagIT.java#L25) | Real HTTP in integration tests, e.g. `ETag` → `If-None-Match` → 304 with no Spring helpers |
@@ -246,17 +248,31 @@ Modern Java is used where it makes the code clearer, not as decoration. Every ro
 | Sequenced collections | 21 | [`EventService`](backend/catalog-service/src/main/java/dev/dropline/catalog/service/EventService.java#L75) | `getFirst()` instead of `get(0)` |
 
 **Coming with the next cards:** `LocalDate.datesUntil`, `Stream.takeWhile`/`dropWhile`, `Optional.or`/`stream` and the
-rest of `java.time` (calendar, P1-21); JPMS `module-info` and record patterns (AVL tree module, P1-20); virtual threads
-(`spring.threads.virtual.enabled`), not switched on yet.
+rest of `java.time` (calendar, P1-21); record patterns; virtual threads (`spring.threads.virtual.enabled`), not
+switched on yet.
 
 ## Algorithms
 
-🚧 Arrives with P1-20: a hand-written **persistent AVL tree** in the plain-Java
-[`algorithms`](backend/algorithms) module (recursive insert/delete/range queries, property-tested against `TreeMap`,
-JMH benchmark) that will power the in-memory event timeline behind the calendar.
+**A hand-written, generic, persistent AVL tree** ([`AvlTree`](backend/algorithms/src/main/java/dev/dropline/algorithms/avl/AvlTree.java)) in the plain-Java
+[`algorithms`](backend/algorithms) module (no dependencies, JPMS module). It will index events by start time for the
+calendar (P1-21).
 
-Recursion already in use: [`LayoutWalker`](backend/catalog-service/src/main/java/dev/dropline/catalog/domain/layout/LayoutWalker.java#L9) walks the venue layout tree
-(any depth of sections) to count seats and flatten it into seat positions with paths like `Arena/Balcony/Left`.
+- **Persistent:** `put` and `remove` return a new tree and copy only the O(log n) nodes on the changed path; everything
+  else is shared. Readers never lock and never see a half-done change.
+- **Recursion everywhere:** insert and delete rebuild and rebalance on the way back up, delete uses the in-order
+  successor, `floor`/`ceiling` search recursively, and `range` walks in order while **pruning** subtrees outside the
+  range (O(log n + k)). Depth is bounded by ~1.44·log₂(n), so no stack overflow.
+- **Rotations** (LL, RR, LR, RL) picked with a switch expression on the balance factor; each rebuilds only two nodes.
+- **Tested** against `TreeMap` in 1,000 seeded random runs with every invariant checked after each operation, plus one
+  test per rotation case with the tree drawn in a text block; 100% line coverage is enforced.
+- **Honest trade-off:** `TreeMap` is faster (about 1.5–2.3× in a first measurement); the tree is a learning choice, and
+  [ADR-0008](docs/adr/0008-own-persistent-avl-tree-for-the-event-timeline.md) says so. JMH benchmark:
+  `./mvnw -P bench -pl algorithms-bench -am package -DskipTests && java -jar algorithms-bench/target/benchmarks.jar`
+  (results table coming here).
+
+Recursion is also used in [`LayoutWalker`](backend/catalog-service/src/main/java/dev/dropline/catalog/domain/layout/LayoutWalker.java#L9),
+which walks the venue layout tree (any depth of sections) to count seats and flatten it into seat positions with
+paths like `Arena/Balcony/Left`.
 
 ## Repository layout
 
