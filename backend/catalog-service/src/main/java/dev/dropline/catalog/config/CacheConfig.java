@@ -2,6 +2,7 @@ package dev.dropline.catalog.config;
 
 import dev.dropline.catalog.api.dto.EventDetailDto;
 import dev.dropline.catalog.api.dto.EventPageDto;
+import dev.dropline.catalog.calendar.CalendarMonth;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +57,9 @@ public class CacheConfig implements CachingConfigurer {
                 CacheNames.EVENTS_LIST,
                 new CacheSpec(Duration.ofSeconds(60), types.constructType(EventPageDto.class)),
                 CacheNames.CITIES,
-                new CacheSpec(Duration.ofHours(1), types.constructCollectionType(List.class, String.class)));
+                new CacheSpec(Duration.ofHours(1), types.constructCollectionType(List.class, String.class)),
+                CacheNames.CALENDAR_MONTH,
+                new CacheSpec(Duration.ofMinutes(5), types.constructType(CalendarMonth.class)));
 
         RedisCacheConfiguration defaults = RedisCacheConfiguration.defaultCacheConfig()
                 .prefixCacheNameWith(KEY_PREFIX)

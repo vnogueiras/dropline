@@ -1,6 +1,7 @@
 package dev.dropline.catalog.calendar;
 
 import dev.dropline.algorithms.avl.AvlTree;
+import dev.dropline.catalog.config.CacheNames;
 import dev.dropline.catalog.domain.entity.EventStatus;
 import dev.dropline.catalog.persistence.repository.EventRepository;
 import java.time.Instant;
@@ -9,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -28,7 +30,10 @@ public class EventTimelineIndex {
     }
 
     /** Loads every visible event once the application has started (after Flyway and the demo seeder). */
+    // evicts AFTER the swap (the default), so a request in between can't cache the old index again. Also clears entries
+    // left in Redis by the previous run: Redis outlives restarts, the in-memory index doesn't
     @EventListener(ApplicationReadyEvent.class)
+    @CacheEvict(cacheNames = CacheNames.CALENDAR_MONTH, allEntries = true)
     public void rebuild() {
         List<EventRef> events = eventRepository.findAllForTimeline(VISIBLE_STATUSES);
 
@@ -68,6 +73,7 @@ public class EventTimelineIndex {
      * {@code newVersion} what it should hold ({@code null} when the event is deleted or no longer visible).
      * Phase 5 calls this from the Kafka {@code catalog-events} consumer; for now, tests do.
      */
+    @CacheEvict(cacheNames = CacheNames.CALENDAR_MONTH, allEntries = true) // any month may show this event
     public void onEventChanged(EventRef oldVersion, EventRef newVersion) {
         if (oldVersion == null && newVersion == null) {
             throw new IllegalArgumentException("oldVersion and newVersion can't both be null");

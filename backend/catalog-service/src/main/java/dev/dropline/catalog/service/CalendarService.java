@@ -6,6 +6,7 @@ import dev.dropline.catalog.calendar.CalendarMonth;
 import dev.dropline.catalog.calendar.CalendarWeek;
 import dev.dropline.catalog.calendar.EventRef;
 import dev.dropline.catalog.calendar.EventTimelineIndex;
+import dev.dropline.catalog.config.CacheNames;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -18,10 +19,12 @@ import java.time.ZonedDateTime;
 import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -40,8 +43,13 @@ public class CalendarService {
     }
 
     /**
+     * Cached in Redis for 5 minutes (P1-21). The key includes "today" in the requested zone, because the response marks
+     * today and counts {@code startsIn} from it: after midnight a new key is used, so yesterday's grid is never served
+     * as today's. Index changes evict the whole cache ({@link EventTimelineIndex}).
+     *
      * @param city optional; blank means all cities, otherwise matched case-insensitively
      */
+    @Cacheable(cacheNames = CacheNames.CALENDAR_MONTH, key = "#root.target.cacheKey(#month, #zone, #city)")
     public CalendarMonth month(YearMonth month, ZoneId zone, String city) {
         // once per request, in the user's zone: at 23:30 UTC it is already tomorrow in Amsterdam
         LocalDate today = LocalDate.now(clock.withZone(zone));
@@ -54,7 +62,7 @@ public class CalendarService {
         Instant from = gridStart.atStartOfDay(zone).toInstant();
         Instant to = gridEnd.plusDays(1).atStartOfDay(zone).toInstant(); // exclusive
 
-        String cityFilter = city == null ? "" : city.strip();
+        String cityFilter = normalizeCity(city);
         List<EventRef> events = index.between(from, to).stream()
                 .filter(event -> cityFilter.isEmpty() || event.city().equalsIgnoreCase(cityFilter))
                 .toList();
@@ -85,6 +93,24 @@ public class CalendarService {
         return new CalendarMonth(month, zone, DayOfWeek.MONDAY, weeks);
     }
 
+    /**
+     * Cache key for {@link #month}: {@code 2026-12|Europe/Amsterdam|barcelona|2026-12-05}. Public only so the
+     * {@code @Cacheable} SpEL can call it ({@code #root.target} is this bean).
+     */
+    public String cacheKey(YearMonth month, ZoneId zone, String city) {
+        return String.join(
+                "|",
+                month.toString(),
+                zone.getId(),
+                normalizeCity(city),
+                LocalDate.now(clock.withZone(zone)).toString());
+    }
+
+    // "  Barcelona " and "barcelona" are the same filter, so they must give the same cache key
+    private static String normalizeCity(String city) {
+        return city == null ? "" : city.strip().toLowerCase(Locale.ROOT);
+    }
+
     private static CalendarEvent toCalendarEvent(EventRef event, ZoneId zone, LocalDate today) {
         ZonedDateTime start = event.startsAt().atZone(zone); // the start as seen in the user's zone
         long durationMinutes =
@@ -101,5 +127,9 @@ public class CalendarService {
                 event.city(),
                 event.status(),
                 startsIn);
+    }
+
+    public YearMonth currentMonth(ZoneId zoneId) {
+        return YearMonth.now(clock.withZone(zoneId));
     }
 }
