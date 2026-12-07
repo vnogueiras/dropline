@@ -6,7 +6,7 @@ public final class CacheNames {
     public static final String EVENTS_DETAIL = "events:detail";
     public static final String EVENTS_LIST = "events:list";
     public static final String CITIES = "cities";
-    // CALENDAR_MONTH = "calendar:month" (5 min) comes with P1-21
+    public static final String CALENDAR_MONTH = "calendar:month";
 
     private CacheNames() {}
 }

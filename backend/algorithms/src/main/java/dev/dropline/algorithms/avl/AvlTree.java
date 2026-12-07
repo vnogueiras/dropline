@@ -93,6 +93,12 @@ public final class AvlTree<K extends Comparable<? super K>, V> {
         return Optional.ofNullable(ceiling(root, key)).map(AvlTree::entry);
     }
 
+    /** The entry with the smallest key ≥ {@code key}, O(log n). The calendar's "next event after X". */
+    public Optional<Map.Entry<K, V>> higher(K key) {
+        Objects.requireNonNull(key, "key");
+        return Optional.ofNullable(higher(root, key)).map(AvlTree::entry);
+    }
+
     /**
      * All entries with {@code fromInclusive ≤ key < toExclusive}, in key order. O(log n + k) for k results: the
      * recursive walk skips every subtree that lies completely outside the range.
@@ -235,6 +241,17 @@ public final class AvlTree<K extends Comparable<? super K>, V> {
             return ceiling(node.right(), key);
         }
         Node<K, V> closer = ceiling(node.left(), key);
+        return closer != null ? closer : node;
+    }
+
+    private static <K extends Comparable<? super K>, V> Node<K, V> higher(Node<K, V> node, K key) {
+        if (node == null) {
+            return null;
+        }
+        if (key.compareTo(node.key()) >= 0) {
+            return higher(node.right(), key); // node is not higher than key, and neither is anything on its left
+        }
+        Node<K, V> closer = higher(node.left(), key); // node is a candidate; maybe there's a closer one on the left
         return closer != null ? closer : node;
     }
 

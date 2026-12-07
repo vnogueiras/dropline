@@ -1,7 +1,11 @@
 package dev.dropline.catalog.persistence.repository;
 
+import dev.dropline.catalog.calendar.EventRef;
 import dev.dropline.catalog.domain.entity.Event;
+import dev.dropline.catalog.domain.entity.EventStatus;
 import dev.dropline.catalog.persistence.repository.projection.EventSummaryView;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -34,4 +38,13 @@ public interface EventRepository
 
     @Query("SELECT e FROM Event e JOIN FETCH e.venue WHERE e.id = :id")
     Optional<Event> findWithVenueById(@Param("id") UUID id);
+
+    @Query("""
+        select new dev.dropline.catalog.calendar.EventRef(
+            e.id, e.title, e.startsAt, e.endsAt, v.city, e.status)
+        from Event e
+        join e.venue v
+        where e.status in :statuses
+        """)
+    List<EventRef> findAllForTimeline(@Param("statuses") Collection<EventStatus> statuses);
 }
