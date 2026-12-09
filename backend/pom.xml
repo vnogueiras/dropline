@@ -34,7 +34,7 @@
         <mapstruct.version>1.6.3</mapstruct.version>
         <jacoco.version>0.8.16</jacoco.version>
         <jmh.version>1.37</jmh.version>
-        <jib.version>3.5.2</jib.version>
+        <jib.version>3.5.3</jib.version>
         <!-- image CPU architecture; switched to arm64 on Apple Silicon by the profile below -->
         <jib.arch>amd64</jib.arch>
         <!-- a goal typed on the command line (jib:dockerBuild) runs in EVERY reactor module,
