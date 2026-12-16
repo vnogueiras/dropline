@@ -28,7 +28,7 @@
     <properties>
         <java.version>25</java.version>
         <maven.compiler.release>25</maven.compiler.release>
-        <springdoc.version>3.2.1</springdoc.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <testcontainers.version>2.0.5</testcontainers.version>
         <spotless.version>3.12.0</spotless.version>
         <mapstruct.version>1.6.3</mapstruct.version>
